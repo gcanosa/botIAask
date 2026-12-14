@@ -2,17 +2,64 @@ package weather
 
 import (
 	"context"
-	"encoding/json"
 	"fmt"
 	"io"
+	"log"
 	"net/http"
 	"net/url"
 	"strconv"
 	"strings"
 	"time"
+
+	"botIAask/internal/httpx"
+	"botIAask/internal/ttlcache"
 )
 
 const userAgent = "botIAask/weather (+https://github.com/)"
+
+// attemptTimeout bounds one HTTP attempt, so a stalled TLS handshake leaves room for the retry
+// inside the callers' 20s budget.
+const attemptTimeout = 5 * time.Second
+
+// geoCache remembers resolved places (they don't move), keyed by the lower-cased query.
+var geoCache = ttlcache.Cache[string, *LocationLabel]{TTL: 30 * 24 * time.Hour, Max: 500}
+
+// getJSON GETs u into v, retrying once on a network error (not on an HTTP error status).
+func getJSON(ctx context.Context, client *http.Client, what, u string, v any) error {
+	retry, err := getJSONOnce(ctx, client, what, u, v)
+	if retry && ctx.Err() == nil {
+		log.Printf("weather: %s: %v (retrying)", what, err)
+		_, err = getJSONOnce(ctx, client, what, u, v)
+	}
+	return err
+}
+
+func getJSONOnce(ctx context.Context, client *http.Client, what, u string, v any) (retry bool, err error) {
+	ctx, cancel := context.WithTimeout(ctx, attemptTimeout)
+	defer cancel()
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, u, nil)
+	if err != nil {
+		return false, err
+	}
+	req.Header.Set("User-Agent", userAgent)
+	res, err := client.Do(req)
+	if err != nil {
+		return true, err
+	}
+	defer res.Body.Close()
+	if res.StatusCode != http.StatusOK {
+		b, _ := io.ReadAll(io.LimitReader(res.Body, 512))
+		return false, fmt.Errorf("%s: %s: %s", what, res.Status, strings.TrimSpace(string(b)))
+	}
+	err = httpx.DecodeJSON(res.Body, httpx.MaxBody, v)
+	return err != nil, err
+}
+
+// unavailable logs the real error and returns a snapshot with a message fit for users.
+func unavailable(err error) *Snapshot {
+	log.Printf("weather: %v", err)
+	return &Snapshot{OK: false, Message: "service temporarily unavailable, try again", Attribution: "open-meteo.com"}
+}
 
 // LocationLabel is a resolved place name for display.
 type LocationLabel struct {
@@ -67,17 +114,22 @@ func FetchSnapshot(ctx context.Context, client *http.Client, query string) (*Sna
 		return &Snapshot{OK: false, Message: "location is empty", Attribution: "open-meteo.com"}, nil
 	}
 
-	loc, err := geocode(ctx, client, q)
-	if err != nil {
-		return &Snapshot{OK: false, Message: err.Error(), Attribution: "open-meteo.com"}, nil
+	key := strings.ToLower(q)
+	loc, ok := geoCache.Get(key)
+	if !ok {
+		var err error
+		if loc, err = geocode(ctx, client, q); err != nil {
+			return unavailable(err), nil
+		}
 	}
 	if loc == nil {
 		return &Snapshot{OK: false, Message: "place not found", Attribution: "open-meteo.com"}, nil
 	}
+	geoCache.Put(key, loc)
 
 	snap, err := forecast(ctx, client, loc)
 	if err != nil {
-		return &Snapshot{OK: false, Message: err.Error(), Attribution: "open-meteo.com"}, nil
+		return unavailable(err), nil
 	}
 	return snap, nil
 }
@@ -122,22 +174,8 @@ func geoSearch(ctx context.Context, client *http.Client, name string, count int)
 		"count":    {strconv.Itoa(count)},
 		"language": {"en"},
 	}.Encode()
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, u, nil)
-	if err != nil {
-		return nil, err
-	}
-	req.Header.Set("User-Agent", userAgent)
-	res, err := client.Do(req)
-	if err != nil {
-		return nil, err
-	}
-	defer res.Body.Close()
-	if res.StatusCode != http.StatusOK {
-		b, _ := io.ReadAll(io.LimitReader(res.Body, 512))
-		return nil, fmt.Errorf("geocoding: %s: %s", res.Status, strings.TrimSpace(string(b)))
-	}
 	var g geoResp
-	if err := json.NewDecoder(res.Body).Decode(&g); err != nil {
+	if err := getJSON(ctx, client, "geocoding", u, &g); err != nil {
 		return nil, err
 	}
 	return g.Results, nil
@@ -218,22 +256,8 @@ func forecast(ctx context.Context, client *http.Client, loc *LocationLabel) (*Sn
 		"weather_code", "temperature_2m_max", "temperature_2m_min", "precipitation_probability_max",
 	}, ","))
 	u := "https://api.open-meteo.com/v1/forecast?" + v.Encode()
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, u, nil)
-	if err != nil {
-		return nil, err
-	}
-	req.Header.Set("User-Agent", userAgent)
-	res, err := client.Do(req)
-	if err != nil {
-		return nil, err
-	}
-	defer res.Body.Close()
-	if res.StatusCode != http.StatusOK {
-		b, _ := io.ReadAll(io.LimitReader(res.Body, 512))
-		return nil, fmt.Errorf("forecast: %s: %s", res.Status, strings.TrimSpace(string(b)))
-	}
 	var raw fcResp
-	if err := json.NewDecoder(res.Body).Decode(&raw); err != nil {
+	if err := getJSON(ctx, client, "forecast", u, &raw); err != nil {
 		return nil, err
 	}
 	locName := strings.TrimSpace(loc.Display)

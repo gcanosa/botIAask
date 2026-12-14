@@ -29,7 +29,7 @@ botIAask is a feature-rich IRC bot written in Go. It connects to IRC via `ergoch
 | `shortlinks/` | Private URL shortener store (code ↔ URL, `data/shortlinks.db`) |
 | `logger/` | Channel event logging, log rotation, `ChannelActivity` (log parsing for `!chanstats`) |
 | `flight/` | OpenSky/AirLabs flight tracking |
-| `weather/` | Open-Meteo weather data |
+| `weather/` | Open-Meteo weather data (5s per attempt, one retry on network errors, resolved cities cached in memory 30 days; raw errors go to the log only) |
 | `omdb/` | OMDB movie database lookups |
 | `progtodo/` | Programmer TODO list DB |
 | `db/` | Shared SQLite connection pooling and PRAGMA helpers |
