@@ -36,14 +36,30 @@ func ircBoldLabel(s string) string {
 	return ircBold + s + ircBold
 }
 
-// ircFormatMaxTemp wraps a max value (°C) with red-on-black; includes degree sign inside the color block.
-func ircFormatMaxTemp(v float64) string {
-	return ircMaxTemp + fmt.Sprintf("%.0f°", v) + ircEnd
+// toUnit converts a °C value for display: °F when fahr is set (colors and bars stay keyed to °C).
+func toUnit(c float64, fahr bool) float64 {
+	if fahr {
+		return c*9/5 + 32
+	}
+	return c
 }
 
-// ircFormatMinTemp wraps a min value (°C) with blue-on-black.
-func ircFormatMinTemp(v float64) string {
-	return ircMinTemp + fmt.Sprintf("%.0f°", v) + ircEnd
+// unitSuffix is "°F" or "°C".
+func unitSuffix(fahr bool) string {
+	if fahr {
+		return "°F"
+	}
+	return "°C"
+}
+
+// ircFormatMaxTemp wraps a max value (given in °C) with red-on-black; includes degree sign inside the color block.
+func ircFormatMaxTemp(v float64, fahr bool) string {
+	return ircMaxTemp + fmt.Sprintf("%.0f°", toUnit(v, fahr)) + ircEnd
+}
+
+// ircFormatMinTemp wraps a min value (given in °C) with blue-on-black.
+func ircFormatMinTemp(v float64, fahr bool) string {
+	return ircMinTemp + fmt.Sprintf("%.0f°", toUnit(v, fahr)) + ircEnd
 }
 
 // dewPointC is the Magnus formula (Alduchov–Eskridge constants), accurate to ~0.4°C
@@ -60,7 +76,7 @@ func barCells(pct, width int) int {
 }
 
 // humidityBar returns a visual progress bar colored by dewpoint (comfort level).
-func humidityBar(humidity int, tempC float64) string {
+func humidityBar(humidity int, tempC float64, fahr bool) string {
 	const width = 10
 	dew := dewPointC(tempC, humidity)
 
@@ -80,12 +96,12 @@ func humidityBar(humidity int, tempC float64) string {
 	bar := "[" + color + strings.Repeat("▓", filled) + ircEnd +
 		ircGray + strings.Repeat("░", width-filled) + ircEnd + "]"
 
-	return fmt.Sprintf("%s %d%% dew %d°C", bar, humidity, int(math.Round(dew)))
+	return fmt.Sprintf("%s %d%% dew %.0f%s", bar, humidity, toUnit(dew, fahr), unitSuffix(fahr))
 }
 
 // tempBar returns a visual progress bar showing current temp within today's min/max range,
 // colored by absolute temperature (heat scale).
-func tempBar(tempC, minC, maxC float64) string {
+func tempBar(tempC, minC, maxC float64, fahr bool) string {
 	const width = 10
 	span := maxC - minC
 	var pct int
@@ -119,11 +135,12 @@ func tempBar(tempC, minC, maxC float64) string {
 	bar := "[" + color + strings.Repeat("▓", filled) + ircEnd +
 		ircGray + strings.Repeat("░", width-filled) + ircEnd + "]"
 
-	return fmt.Sprintf("%s %.0f°C (↓%.0f° ↑%.0f°)", bar, tempC, minC, maxC)
+	return fmt.Sprintf("%s %.0f%s (↓%.0f° ↑%.0f°)", bar, toUnit(tempC, fahr), unitSuffix(fahr), toUnit(minC, fahr), toUnit(maxC, fahr))
 }
 
-// handleWeatherCommand fetches a forecast for query (e.g. "Barcelona, Spain") via Open-Meteo.
-func (b *ircNetwork) handleWeatherCommand(target, sender, query string) {
+// handleWeatherCommand fetches a forecast for query (e.g. "Barcelona, Spain") via Open-Meteo;
+// fahr shows temperatures in °F.
+func (b *ircNetwork) handleWeatherCommand(target, sender, query string, fahr bool) {
 	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
 	defer cancel()
 	snap, err := weather.FetchSnapshot(ctx, weatherHTTP, query)
@@ -139,7 +156,7 @@ func (b *ircNetwork) handleWeatherCommand(target, sender, query string) {
 		b.sendPrivmsg(target, b.sanitize(fmt.Sprintf("@%s: Weather: %s", sender, msg)))
 		return
 	}
-	line1, line2 := formatWeatherIRCLines(snap, weatherTextBudget(b.netCfg().Nickname, target))
+	line1, line2 := formatWeatherIRCLines(snap, weatherTextBudget(b.netCfg().Nickname, target), fahr)
 	if line2 != "" {
 		b.sendPrivmsg(target, b.sanitize(line1))
 		b.sendPrivmsg(target, b.sanitize(line2))
@@ -180,16 +197,16 @@ func weatherTextBudget(nick, target string) int {
 	return min(n, ircTextBudget)
 }
 
-func formatWeatherIRCLines(s *weather.Snapshot, budget int) (line1, line2 string) {
+func formatWeatherIRCLines(s *weather.Snapshot, budget int, fahr bool) (line1, line2 string) {
 	if s == nil || s.Current == nil {
 		return "\x0303,01[WEATHER]\x03 —", ""
 	}
 	c := s.Current
 	var tempStr string
 	if len(s.Daily) > 0 {
-		tempStr = tempBar(c.TempC, s.Daily[0].MinC, s.Daily[0].MaxC)
+		tempStr = tempBar(c.TempC, s.Daily[0].MinC, s.Daily[0].MaxC, fahr)
 	} else {
-		tempStr = fmt.Sprintf("%.0f°C", c.TempC)
+		tempStr = fmt.Sprintf("%.0f%s", toUnit(c.TempC, fahr), unitSuffix(fahr))
 	}
 	summary := c.Summary
 	if ic := weatherIcon(c.Icon); ic != "" {
@@ -200,25 +217,25 @@ func formatWeatherIRCLines(s *weather.Snapshot, budget int) (line1, line2 string
 		s.Location, tempStr, summary, ircBoldLabel("wind"), c.WindKmh,
 	)
 	if math.Abs(c.ApparentC-c.TempC) >= 0.5 {
-		cur += fmt.Sprintf(" · %s %.0f°C", ircBoldLabel("feels"), c.ApparentC)
+		cur += fmt.Sprintf(" · %s %.0f%s", ircBoldLabel("feels"), toUnit(c.ApparentC, fahr), unitSuffix(fahr))
 	}
 	if c.Humidity > 0 && c.Humidity <= 100 {
-		cur += " · " + ircBoldLabel("humidity") + " " + humidityBar(c.Humidity, c.TempC)
+		cur += " · " + ircBoldLabel("humidity") + " " + humidityBar(c.Humidity, c.TempC, fahr)
 	}
 	if len(s.Daily) == 0 {
 		return cur, ""
 	}
 	// Prefer one line: 5-day forecast, then 3-day; only split if even 3 days won't fit.
 	for _, n := range []int{5, 3} {
-		if full := cur + " | " + dailyForecast(s.Daily, n); len(full) <= budget {
+		if full := cur + " | " + dailyForecast(s.Daily, n, fahr); len(full) <= budget {
 			return full, ""
 		}
 	}
-	return cur, dailyForecast(s.Daily, 5)
+	return cur, dailyForecast(s.Daily, 5, fahr)
 }
 
 // dailyForecast renders up to n days as "Nd: Mon ☀24°/15° · …" (max red, min blue).
-func dailyForecast(days []weather.Day, n int) string {
+func dailyForecast(days []weather.Day, n int, fahr bool) string {
 	days = days[:min(n, len(days))]
 	var sb strings.Builder
 	for i, d := range days {
@@ -232,9 +249,23 @@ func dailyForecast(days []weather.Day, n int) string {
 		sb.WriteString(day)
 		sb.WriteString(" ")
 		sb.WriteString(weatherIcon(d.Icon))
-		sb.WriteString(ircFormatMaxTemp(d.MaxC))
+		sb.WriteString(ircFormatMaxTemp(d.MaxC, fahr))
 		sb.WriteString("/")
-		sb.WriteString(ircFormatMinTemp(d.MinC))
+		sb.WriteString(ircFormatMinTemp(d.MinC, fahr))
 	}
 	return ircBoldLabel(fmt.Sprintf("%dd:", len(days))) + " " + sb.String()
+}
+
+// weatherArgs splits "!weather" arguments into the place and the -f (Fahrenheit) flag,
+// accepted before or after the place.
+func weatherArgs(args string) (place string, fahr bool) {
+	var keep []string
+	for _, f := range strings.Fields(args) {
+		if strings.EqualFold(f, "-f") {
+			fahr = true
+			continue
+		}
+		keep = append(keep, f)
+	}
+	return strings.Join(keep, " "), fahr
 }

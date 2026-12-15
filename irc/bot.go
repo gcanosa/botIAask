@@ -847,6 +847,17 @@ func (b *ircNetwork) handleCommand(target, message, sender, source string) {
 		return
 	}
 
+	// Handle !temp <value>C|F (Celsius <-> Fahrenheit)
+	if f := strings.Fields(message); len(f) > 0 && f[0] == b.pfx()+"temp" {
+		out, err := convertTemp(strings.Join(f[1:], ""))
+		if err != nil {
+			b.sendPrivmsg(target, fmt.Sprintf("@%s: Usage: %stemp <value>C|F, e.g. %stemp 100C or %stemp 212F", sender, b.pfx(), b.pfx(), b.pfx()))
+			return
+		}
+		b.sendPrivmsg(target, fmt.Sprintf("@%s: %s", sender, out))
+		return
+	}
+
 	// Handle !bc command (Calculator)
 	if strings.HasPrefix(message, b.pfx()+"bc ") {
 		exprStr := strings.TrimSpace(strings.TrimPrefix(message, b.pfx()+"bc "))
@@ -941,17 +952,17 @@ func (b *ircNetwork) handleCommand(target, message, sender, source string) {
 		return
 	}
 
-	// Handle !weather <place> (Open-Meteo; comma in place is OK)
+	// Handle !weather [-f] <place> (Open-Meteo; comma in place is OK; -f = °F)
 	if strings.HasPrefix(message, b.pfx()+"weather") {
 		if b.rateLimited(target, sender) {
 			return
 		}
-		rest := strings.TrimSpace(strings.TrimPrefix(message, b.pfx()+"weather"))
+		rest, fahr := weatherArgs(strings.TrimPrefix(message, b.pfx()+"weather"))
 		if rest == "" {
-			b.sendPrivmsg(target, fmt.Sprintf("Usage: %sweather <place> — e.g. %sweather Barcelona, Spain", b.pfx(), b.pfx()))
+			b.sendPrivmsg(target, fmt.Sprintf("Usage: %sweather [-f] <place> — e.g. %sweather Barcelona, Spain or %sweather -f New York", b.pfx(), b.pfx(), b.pfx()))
 			return
 		}
-		b.handleWeatherCommand(target, sender, rest)
+		b.handleWeatherCommand(target, sender, rest, fahr)
 		return
 	}
 

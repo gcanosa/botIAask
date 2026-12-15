@@ -26,6 +26,7 @@ type line struct {
 var userLines = []line{
 	{cmd: "!ask <query>", desc: "Ask the AI (name configurable; default ask)"},
 	{cmd: "!bc <expr>", desc: "Evaluate a math expression, e.g. 5+5"},
+	{cmd: "!temp <value>C|F", desc: "Convert Celsius to Fahrenheit or back, e.g. !temp 100C, !temp 98.6F"},
 	{cmd: "!ipcheck <ip>", desc: "Geolocate an IP: country, region, city, lat/lon, ASN/ISP, timezone, reverse DNS"},
 	{cmd: "!hostcheck <host>", desc: "!ipcheck for a hostname, plus a WHOIS line: owner org (if not redacted), registrar, reg/exp dates, nameservers"},
 	{cmd: "!latest <name|owner/repo|URL>", desc: "Newest released version: GitHub owner/repo, gitlab.com/codeberg.org/sourceforge.net URLs (or gh:/gl:/cb:/sf:), bare names via Repology, then the GitHub repo with that exact name. Alias !latestversion"},
@@ -36,7 +37,7 @@ var userLines = []line{
 	{cmd: "!map <place>", desc: "Find a city, country or address (OpenStreetMap) and link it on Google Maps with its coordinates (e.g. !map buenos aires, argentina)"},
 	{cmd: "!dict [lang:]<word>", desc: "Wiktionary dictionary: part of speech and definitions (in English) of a word in the given language, default en (e.g. !dict es:casa, !dict it:gatto)"},
 	{cmd: "!wiki [lang:]<query>", desc: "Wikipedia search: best article, description and URL, plus other matches; ambiguous terms list the candidates (e.g. !wiki es:argentina)"},
-	{cmd: "!weather <place>", desc: "Current + 5-day forecast (e.g. Barcelona, Spain)"},
+	{cmd: "!weather [-f] <place>", desc: "Current + 5-day forecast (e.g. Barcelona, Spain); -f shows °F instead of °C"},
 	{cmd: "!movie <title>", desc: "Year, IMDb rating, short plot (OMDb; omdb.api_key or OMDB_API_KEY)"},
 	{cmd: "!flight <IATA> [date]", desc: "Flight status (AirLabs: sched, delay, O/D, progress; key in config; paid = high quota)"},
 	{cmd: "!news [limit]", desc: "Fetch recent RSS items (in channels with news enabled; limit 1–10)"},

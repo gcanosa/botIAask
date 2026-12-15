@@ -36,15 +36,15 @@ func TestWeatherFallsBackTo3Days(t *testing.T) {
 	for _, d := range []string{"Mon", "Tue", "Wed", "Thu", "Fri"} {
 		s.Daily = append(s.Daily, weather.Day{Weekday: d, Icon: "clear", MaxC: 24, MinC: 15})
 	}
-	full, _ := formatWeatherIRCLines(s, 1000)
+	full, _ := formatWeatherIRCLines(s, 1000, false)
 	if !strings.Contains(full, "5d:") || strings.Contains(full, "open-meteo") {
 		t.Fatalf("roomy budget: %q", full)
 	}
-	l1, l2 := formatWeatherIRCLines(s, len(full)-1)
+	l1, l2 := formatWeatherIRCLines(s, len(full)-1, false)
 	if l2 != "" || !strings.Contains(l1, "3d:") || len(l1) >= len(full) {
 		t.Fatalf("tight budget: %q / %q", l1, l2)
 	}
-	l1, l2 = formatWeatherIRCLines(s, 100)
+	l1, l2 = formatWeatherIRCLines(s, 100, false)
 	if l2 == "" || !strings.Contains(l2, "5d:") {
 		t.Fatalf("tiny budget should split: %q / %q", l1, l2)
 	}
@@ -52,4 +52,30 @@ func TestWeatherFallsBackTo3Days(t *testing.T) {
 		t.Fatalf("budget %d", b)
 	}
 	t.Logf("budget=%d len5=%d len3=%d\n%s", weatherTextBudget("botIAask", "#chan"), len(full), len(l1), full)
+}
+
+func TestWeatherFahrenheit(t *testing.T) {
+	if p, f := weatherArgs(" -f New York "); p != "New York" || !f {
+		t.Fatalf("weatherArgs -f first: %q %v", p, f)
+	}
+	if p, f := weatherArgs("Barcelona, Spain -F"); p != "Barcelona, Spain" || !f {
+		t.Fatalf("weatherArgs -F last: %q %v", p, f)
+	}
+	if p, f := weatherArgs("Paris"); p != "Paris" || f {
+		t.Fatalf("weatherArgs plain: %q %v", p, f)
+	}
+	s := &weather.Snapshot{
+		Location: "X",
+		Current:  &weather.Current{TempC: 20, ApparentC: 25, Humidity: 50, Summary: "Clear"},
+		Daily:    []weather.Day{{Weekday: "Mon", MaxC: 30, MinC: 10}},
+	}
+	l, _ := formatWeatherIRCLines(s, 1000, true)
+	for _, want := range []string{"68°F", "(↓50° ↑86°)", "77°F", "86°", "50°"} {
+		if !strings.Contains(l, want) {
+			t.Errorf("missing %q in %q", want, l)
+		}
+	}
+	if strings.Contains(l, "°C") {
+		t.Errorf("°C left in %q", l)
+	}
 }
