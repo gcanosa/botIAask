@@ -7,14 +7,14 @@ import (
 	"strings"
 )
 
-// convertTemp turns "100C" into "100°C = 212.0°F" and "212F" into "212°F = 100.0°C".
+// convertTemp accepts . or , as the decimal mark and turns "100C" into "100°C = 212.0°F" and "212F" into "212°F = 100.0°C".
 func convertTemp(s string) (string, error) {
 	s = strings.TrimSuffix(strings.ToUpper(strings.TrimSpace(s)), "°")
 	if s == "" {
 		return "", errors.New("empty temperature")
 	}
 	unit, num := s[len(s)-1], strings.TrimSpace(strings.TrimSuffix(s[:len(s)-1], "°"))
-	v, err := strconv.ParseFloat(num, 64)
+	v, err := strconv.ParseFloat(strings.Replace(num, ",", ".", 1), 64) // 36,6 or 36.6
 	if err != nil {
 		return "", fmt.Errorf("invalid temperature %q, e.g. 100C or 212F", s)
 	}

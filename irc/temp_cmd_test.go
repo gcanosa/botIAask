@@ -11,7 +11,7 @@ func TestConvertTemp(t *testing.T) {
 			t.Errorf("convertTemp(%q) = %q, %v; want %q", in, got, err, want)
 		}
 	}
-	for _, in := range []string{"", "100", "100K", "abcC"} {
+	for _, in := range []string{"", "100", "100K", "abcC", "1,2,3C"} {
 		if _, err := convertTemp(in); err == nil {
 			t.Errorf("convertTemp(%q) want error", in)
 		}

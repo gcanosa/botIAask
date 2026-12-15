@@ -26,7 +26,7 @@ type line struct {
 var userLines = []line{
 	{cmd: "!ask <query>", desc: "Ask the AI (name configurable; default ask)"},
 	{cmd: "!bc <expr>", desc: "Evaluate a math expression, e.g. 5+5"},
-	{cmd: "!temp <value>C|F", desc: "Convert Celsius to Fahrenheit or back, e.g. !temp 100C, !temp 98.6F"},
+	{cmd: "!temp <value>C|F", desc: "Convert Celsius to Fahrenheit or back, e.g. !temp 100C, !temp 98.6F, !temp 36,6C"},
 	{cmd: "!ipcheck <ip>", desc: "Geolocate an IP: country, region, city, lat/lon, ASN/ISP, timezone, reverse DNS"},
 	{cmd: "!hostcheck <host>", desc: "!ipcheck for a hostname, plus a WHOIS line: owner org (if not redacted), registrar, reg/exp dates, nameservers"},
 	{cmd: "!latest <name|owner/repo|URL>", desc: "Newest released version: GitHub owner/repo, gitlab.com/codeberg.org/sourceforge.net URLs (or gh:/gl:/cb:/sf:), bare names via Repology, then the GitHub repo with that exact name. Alias !latestversion"},
