@@ -105,6 +105,20 @@ func NewDatabase(dbPath string) (*Database, error) {
 
 	_, _ = sqldb.Exec(`CREATE INDEX IF NOT EXISTS idx_reminders_owner_nick ON reminders (owner_nick)`)
 
+	// Per-nick !weather defaults (weather.go).
+	if _, err := sqldb.Exec(`
+		CREATE TABLE IF NOT EXISTS weather_prefs (
+			network TEXT NOT NULL,
+			nick_fold TEXT NOT NULL,
+			city TEXT NOT NULL DEFAULT '',
+			fahr INTEGER NOT NULL DEFAULT 0,
+			PRIMARY KEY (network, nick_fold)
+		)
+	`); err != nil {
+		sqldb.Close()
+		return nil, fmt.Errorf("failed to create weather_prefs table: %w", err)
+	}
+
 	// Migration: due_at for timed reminders (NULL = legacy on-join delivery).
 	// Project convention: tolerate the "duplicate column" error on re-runs.
 	if _, err := sqldb.Exec(`ALTER TABLE reminders ADD COLUMN due_at DATETIME`); err != nil &&

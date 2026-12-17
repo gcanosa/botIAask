@@ -957,12 +957,7 @@ func (b *ircNetwork) handleCommand(target, message, sender, source string) {
 		if b.rateLimited(target, sender) {
 			return
 		}
-		rest, fahr := weatherArgs(strings.TrimPrefix(message, b.pfx()+"weather"))
-		if rest == "" {
-			b.sendPrivmsg(target, fmt.Sprintf("Usage: %sweather [-f] <place> — e.g. %sweather Barcelona, Spain or %sweather -f New York", b.pfx(), b.pfx(), b.pfx()))
-			return
-		}
-		b.handleWeatherCommand(target, sender, rest, fahr)
+		b.handleWeatherArgs(target, sender, strings.TrimPrefix(message, b.pfx()+"weather"))
 		return
 	}
 

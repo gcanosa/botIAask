@@ -3,6 +3,7 @@ package irc
 import (
 	"context"
 	"fmt"
+	"log"
 	"math"
 	"net/http"
 	"strings"
@@ -138,22 +139,30 @@ func tempBar(tempC, minC, maxC float64, fahr bool) string {
 	return fmt.Sprintf("%s %.0f%s (↓%.0f° ↑%.0f°)", bar, toUnit(tempC, fahr), unitSuffix(fahr), toUnit(minC, fahr), toUnit(maxC, fahr))
 }
 
+// fetchWeather is FetchSnapshot with the command's deadline; snap is non-nil when err is nil.
+func fetchWeather(query string) (*weather.Snapshot, error) {
+	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+	defer cancel()
+	return weather.FetchSnapshot(ctx, weatherHTTP, query)
+}
+
+// weatherError is the user-facing reason for a failed fetchWeather.
+func weatherError(snap *weather.Snapshot, err error) string {
+	switch {
+	case err != nil:
+		return err.Error()
+	case snap.Message != "":
+		return snap.Message
+	}
+	return "unavailable"
+}
+
 // handleWeatherCommand fetches a forecast for query (e.g. "Barcelona, Spain") via Open-Meteo;
 // fahr shows temperatures in °F.
 func (b *ircNetwork) handleWeatherCommand(target, sender, query string, fahr bool) {
-	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
-	defer cancel()
-	snap, err := weather.FetchSnapshot(ctx, weatherHTTP, query)
-	if err != nil {
-		b.sendPrivmsg(target, b.sanitize(fmt.Sprintf("@%s: Weather: %v", sender, err)))
-		return
-	}
-	if snap == nil || !snap.OK {
-		msg := "unavailable"
-		if snap != nil && snap.Message != "" {
-			msg = snap.Message
-		}
-		b.sendPrivmsg(target, b.sanitize(fmt.Sprintf("@%s: Weather: %s", sender, msg)))
+	snap, err := fetchWeather(query)
+	if err != nil || !snap.OK {
+		b.sendPrivmsg(target, b.sanitize(fmt.Sprintf("@%s: Weather: %s", sender, weatherError(snap, err))))
 		return
 	}
 	line1, line2 := formatWeatherIRCLines(snap, weatherTextBudget(b.netCfg().Nickname, target), fahr)
@@ -256,16 +265,105 @@ func dailyForecast(days []weather.Day, n int, fahr bool) string {
 	return ircBoldLabel(fmt.Sprintf("%dd:", len(days))) + " " + sb.String()
 }
 
-// weatherArgs splits "!weather" arguments into the place and the -f (Fahrenheit) flag,
+// weatherQuery is a parsed "!weather" argument string.
+type weatherQuery struct {
+	place    string
+	unit     string // "f", "c", or "" for the sender's saved unit
+	set, del bool
+}
+
+// weatherArgs splits "!weather" arguments into the place and the -f / -c / -set / -del flags,
 // accepted before or after the place.
-func weatherArgs(args string) (place string, fahr bool) {
+func weatherArgs(args string) (q weatherQuery) {
 	var keep []string
 	for _, f := range strings.Fields(args) {
-		if strings.EqualFold(f, "-f") {
-			fahr = true
-			continue
+		switch l := strings.ToLower(f); l {
+		case "-f", "-c":
+			q.unit = l[1:]
+		case "-set":
+			q.set = true
+		case "-del":
+			q.del = true
+		default:
+			keep = append(keep, f)
 		}
-		keep = append(keep, f)
 	}
-	return strings.Join(keep, " "), fahr
+	q.place = strings.Join(keep, " ")
+	return q
+}
+
+// handleWeatherArgs runs "!weather": -set / -del manage the sender's saved city and unit
+// (keyed by network and nick, like !tell), otherwise it shows the forecast, filling the
+// place and unit from what was saved.
+func (b *ircNetwork) handleWeatherArgs(target, sender, args string) {
+	q := weatherArgs(args)
+	reply := func(format string, a ...any) {
+		b.sendPrivmsg(target, b.sanitize(fmt.Sprintf("@%s: ", sender)+fmt.Sprintf(format, a...)))
+	}
+	usage := func() {
+		reply("Usage: %[1]sweather [-f|-c] <place> — save yours with %[1]sweather -set <city> (then just %[1]sweather)", b.pfx())
+	}
+
+	var city string
+	var fahr bool
+	if b.bookmarksDB != nil {
+		var err error
+		if city, fahr, err = b.bookmarksDB.GetWeatherPref(b.name, sender); err != nil {
+			log.Printf("irc[%s]: weather pref: %v", b.name, err)
+			if q.set { // don't overwrite what we couldn't read
+				reply("Weather: could not save, try again")
+				return
+			}
+		}
+	}
+	if q.unit != "" {
+		fahr = q.unit == "f"
+	}
+
+	switch {
+	case (q.set || q.del) && b.bookmarksDB == nil:
+		reply("Weather: saving is not available")
+	case q.del:
+		if err := b.bookmarksDB.DeleteWeatherPref(b.name, sender); err != nil {
+			log.Printf("irc[%s]: weather pref: %v", b.name, err)
+			reply("Weather: could not delete, try again")
+			return
+		}
+		reply("Weather: forgot your city and unit")
+	case q.set:
+		if q.place == "" && q.unit == "" {
+			usage()
+			return
+		}
+		shown := city
+		if q.place != "" {
+			// Look it up first, so a typo or the wrong namesake shows up now.
+			snap, err := fetchWeather(q.place)
+			if err != nil || !snap.OK {
+				reply("Weather: not saved: %s", weatherError(snap, err))
+				return
+			}
+			city, shown = q.place, snap.Location
+		}
+		if err := b.bookmarksDB.SetWeatherPref(b.name, sender, city, fahr); err != nil {
+			log.Printf("irc[%s]: weather pref: %v", b.name, err)
+			reply("Weather: could not save, try again")
+			return
+		}
+		if shown == "" {
+			reply("Saved: %s", unitSuffix(fahr))
+		} else {
+			reply("Saved: %s (%s)", shown, unitSuffix(fahr))
+		}
+	default:
+		place := q.place
+		if place == "" {
+			place = city
+		}
+		if place == "" {
+			usage()
+			return
+		}
+		b.handleWeatherCommand(target, sender, place, fahr)
+	}
 }

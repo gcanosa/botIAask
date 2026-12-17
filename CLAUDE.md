@@ -72,7 +72,7 @@ All SQLite databases are created at first run in `data/`. Each subsystem owns it
 |------|-------|
 | `rss_seen.db` | `rss` package (`last_seen` keeps rows still in a live feed from being pruned/re-announced; new feeds announce only their newest 3 items, max 10 announcements per cycle) |
 | `stats.db` | `stats` package (`bot_stats` snapshots + `chan_activity` per-channel daily rollups for web Channel Stats, built from `logs/` by `stats.RunChanRollup`; `logger.ParseDayLog` is the parser) |
-| `bookmarks.db` | `bookmarks` package |
+| `bookmarks.db` | `bookmarks` package (also reminders, tells, `seen`, `weather_prefs` = per-nick `!weather -set` city/unit) |
 | `shortlinks.db` | `shortlinks` package (private shortener; losing it breaks every `/r/<code>` link already announced) |
 | `uploads.db` | `uploads` package |
 | `crypto.db` | `crypto` package |

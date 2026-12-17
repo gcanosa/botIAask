@@ -1,10 +1,15 @@
 package irc
 
 import (
+	"io"
 	"math"
+	"net/http"
+	"path/filepath"
 	"strings"
 	"testing"
 
+	"botIAask/bookmarks"
+	"botIAask/config"
 	"botIAask/weather"
 )
 
@@ -55,14 +60,16 @@ func TestWeatherFallsBackTo3Days(t *testing.T) {
 }
 
 func TestWeatherFahrenheit(t *testing.T) {
-	if p, f := weatherArgs(" -f New York "); p != "New York" || !f {
-		t.Fatalf("weatherArgs -f first: %q %v", p, f)
-	}
-	if p, f := weatherArgs("Barcelona, Spain -F"); p != "Barcelona, Spain" || !f {
-		t.Fatalf("weatherArgs -F last: %q %v", p, f)
-	}
-	if p, f := weatherArgs("Paris"); p != "Paris" || f {
-		t.Fatalf("weatherArgs plain: %q %v", p, f)
+	for in, want := range map[string]weatherQuery{
+		" -f New York ":       {place: "New York", unit: "f"},
+		"Barcelona, Spain -F": {place: "Barcelona, Spain", unit: "f"},
+		"Paris":               {place: "Paris"},
+		"-set -c Sete":        {place: "Sete", unit: "c", set: true},
+		"-DEL":                {del: true},
+	} {
+		if got := weatherArgs(in); got != want {
+			t.Errorf("weatherArgs(%q) = %+v want %+v", in, got, want)
+		}
 	}
 	s := &weather.Snapshot{
 		Location: "X",
@@ -77,5 +84,54 @@ func TestWeatherFahrenheit(t *testing.T) {
 	}
 	if strings.Contains(l, "°C") {
 		t.Errorf("°C left in %q", l)
+	}
+}
+
+type fakeMeteo struct{}
+
+func (fakeMeteo) RoundTrip(r *http.Request) (*http.Response, error) {
+	body := `{"timezone":"UTC","current":{"temperature_2m":20}}`
+	if strings.HasPrefix(r.URL.Host, "geocoding") {
+		body = `{"results":[]}`
+		if name := r.URL.Query().Get("name"); name != "Nowhereville" {
+			body = `{"results":[{"name":"` + name + `","country":"Testland"}]}`
+		}
+	}
+	return &http.Response{StatusCode: 200, Body: io.NopCloser(strings.NewReader(body))}, nil
+}
+
+func TestWeatherSavedCity(t *testing.T) {
+	old := weatherHTTP
+	weatherHTTP = &http.Client{Transport: fakeMeteo{}}
+	defer func() { weatherHTTP = old }()
+
+	n, out := newCaptureNetwork(t, &config.Config{})
+	db, err := bookmarks.NewDatabase(filepath.Join(t.TempDir(), "b.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	n.bookmarksDB = db
+
+	for _, c := range []struct{ nick, args, want string }{
+		{"Ann", "", "Usage:"},
+		{"Ann", "-set", "Usage:"},
+		{"Ann", "-set Nowhereville", "not saved: place not found"},
+		{"Ann", "-set -f", "Saved: °F"},
+		{"Ann", "-set Prefville", "Saved: Prefville, Testland (°F)"},
+		{"ann", "", "68°F"},                // nick is case-folded
+		{"Ann", "-c", "20°C"},              // one-off unit
+		{"Ann", "Otherton", "68°F"},        // saved unit applies to any place
+		{"Ann", "", "Prefville, Testland"}, // lookups don't change the saved city
+		{"Ann", "-set -c", "Saved: Prefville (°C)"},
+		{"Bob", "", "Usage:"},
+		{"Ann", "-del", "forgot"},
+		{"Ann", "", "Usage:"},
+	} {
+		before := len(out.all())
+		n.handleWeatherArgs("#chan", c.nick, c.args)
+		got := strings.Join(out.all()[before:], "\n")
+		if !strings.Contains(got, c.want) {
+			t.Errorf("%s %q: got %q, want %q", c.nick, c.args, got, c.want)
+		}
 	}
 }
