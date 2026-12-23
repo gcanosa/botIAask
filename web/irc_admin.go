@@ -4,7 +4,6 @@ import (
 	"encoding/json"
 	"errors"
 	"net/http"
-	"net/url"
 	"slices"
 	"strings"
 
@@ -121,9 +120,6 @@ func (s *Server) handleConfigIRCAdmins(w http.ResponseWriter, r *http.Request) {
 		if raw == "" {
 			http.Error(w, "hostmask required", http.StatusBadRequest)
 			return
-		}
-		if dec, err := url.QueryUnescape(raw); err == nil && dec != "" {
-			raw = strings.TrimSpace(dec)
 		}
 		network := strings.TrimSpace(r.URL.Query().Get("network"))
 		if !s.mutateConfig(w, func(cfg *config.Config) (int, error) {
@@ -260,9 +256,6 @@ func (s *Server) handleIRCChannels(w http.ResponseWriter, r *http.Request) {
 	case http.MethodDelete:
 		network := s.resolveWebNetwork(r.URL.Query().Get("network"))
 		name := strings.TrimSpace(r.URL.Query().Get("name"))
-		if d, err := url.QueryUnescape(name); err == nil && d != "" {
-			name = strings.TrimSpace(d)
-		}
 		if !ircWebChannelNameOK(name) {
 			http.Error(w, "Invalid or missing name query", http.StatusBadRequest)
 			return
@@ -364,7 +357,7 @@ func (s *Server) handleIRCChannelAnnounce(w http.ResponseWriter, r *http.Request
 		http.Error(w, "Invalid channel name", http.StatusBadRequest)
 		return
 	}
-	if !s.mutateConfig(w, func(cfg *config.Config) (int, error) {
+	if !s.mutateLive(w, func(cfg *config.Config) (int, error) {
 		netCfg, ok := config.FindIRCNetworkByName(cfg.IRC.Networks, network)
 		if !ok {
 			return http.StatusNotFound, errUnknownNetwork
@@ -377,9 +370,6 @@ func (s *Server) handleIRCChannelAnnounce(w http.ResponseWriter, r *http.Request
 		return 0, nil
 	}) {
 		return
-	}
-	if s.rssFetcher != nil {
-		s.rssFetcher.ApplyConfig(s.getConfig())
 	}
 	w.Header().Set("Content-Type", "application/json")
 	_ = json.NewEncoder(w).Encode(map[string]bool{"ok": true})
@@ -470,9 +460,6 @@ func (s *Server) handleIRCChannelSession(w http.ResponseWriter, r *http.Request)
 	case http.MethodDelete:
 		network := s.resolveWebNetwork(r.URL.Query().Get("network"))
 		name := strings.TrimSpace(r.URL.Query().Get("name"))
-		if d, err := url.QueryUnescape(name); err == nil && d != "" {
-			name = strings.TrimSpace(d)
-		}
 		if !ircWebChannelNameOK(name) {
 			http.Error(w, "Invalid or missing name query", http.StatusBadRequest)
 			return
@@ -613,9 +600,6 @@ func (s *Server) handleIRCNetworks(w http.ResponseWriter, r *http.Request) {
 
 	case http.MethodDelete:
 		name := strings.TrimSpace(r.URL.Query().Get("name"))
-		if d, err := url.QueryUnescape(name); err == nil && d != "" {
-			name = strings.TrimSpace(d)
-		}
 		if name == "" {
 			http.Error(w, "Missing name query", http.StatusBadRequest)
 			return

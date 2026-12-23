@@ -117,7 +117,7 @@ func (s *Store) Lookup(code string) (string, bool) {
 // touch records a use, at most once a day per link so a popular link is not a write per click.
 func (s *Store) touch(code string) {
 	now := time.Now().Unix()
-	s.db.Exec(`UPDATE links SET last_used = ? WHERE code = ? AND last_used < ?`, now, code, now-86400)
+	_, _ = s.db.Exec(`UPDATE links SET last_used = ? WHERE code = ? AND last_used < ?`, now, code, now-86400)
 }
 
 // Purge deletes links neither created nor used within maxAge and returns how many were removed.

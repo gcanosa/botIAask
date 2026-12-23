@@ -5,7 +5,7 @@
 botIAask is a feature-rich IRC bot written in Go. It connects to IRC via `ergochat/irc-go`, answers questions via an OpenAI-compatible LLM endpoint (LM Studio by default), and exposes an optional web dashboard on port 3366.
 
 **Binary:** `go build .` produces `./botIAask`  
-**Go version:** see `go.mod` (currently Go 1.26)  
+**Go version:** `go.mod` is the minimum (Go 1.26); production uses the version pinned in the `Dockerfile` (1.27.5). Keep that one on the latest patch: 1.26.2 shipped 32 known standard library vulnerabilities. Check with `GOTOOLCHAIN=go<version> govulncheck ./...`  
 **Run:** `go run main.go` (foreground) or `go run main.go -dashboard` (daemon + web UI)
 
 ---
@@ -128,13 +128,16 @@ Deliveries reuse `eventAnnouncements` + `announce` (dedup via `X-GitHub-Delivery
 - Session cookies: `admin_session` (HttpOnly, Secure, SameSite=Strict, 24h TTL)
 - CSRF: every mutating request (POST/PUT/PATCH/DELETE) must include `X-CSRF-Token` header or `csrf_token` form field. The CSRF token is returned at login.
 - `requireAdmin(w, r)` (wraps `requireAdminCSRF(r)` and writes the 401) — first line of every admin handler; GET handlers that return staff-only data use `staffAdminFromRequest(r)`. A session with a pending forced password change never passes either.
-- `mutateConfig(w, fn)` (`web/config_edit.go`) — the only way a handler edits `s.cfg`: it locks, applies `fn`, saves, and **rolls the in-memory config back** if `fn` rejects or the save fails. Use `config.IRCNetworkIndex` / `adminList` instead of hand-written loops.
+- `mutateConfig(w, fn)` (`web/config_edit.go`) — the only way a handler edits the config: under the lock it loads `config.yaml`, applies `fn`, saves, and only then swaps `s.cfg`, so a rejected or unsaved edit never reaches memory. It starts from the **file** because `!join`/`!part`/`!news start|stop` save it without telling the dashboard. The caller must rehash. Settings applied **without** a rehash (weather, log retention, LLM, RSS, uploads, GitHub settings, RSS announce) use `mutateLive`, which also gives the bot the edit (`Bot.UpdateConfig`): IRC commands save the bot's copy and would otherwise write the old value back. Query values are already decoded by `r.URL.Query()`: decoding again turned `#c++` into `#c`. Use `config.IRCNetworkIndex` / `adminList` instead of hand-written loops.
 - Passwords: 12–72 bytes (`ValidatePassword`); changing your own needs `current_password` unless it is the forced first change; you cannot delete yourself or the last user.
 - Public SSE streams (`/api/logs/stream`, `/api/stats/stream`) are capped per IP/total (`connLimiter`); `/api/logs/catalog` is cached 30s; log history/stream read only the file tail; `/api/stats/history` is bucketed to ≤600 points.
 - `csrfValid(r, sessionToken)` — use this when session is already validated separately. `staffAdminFromRequest(r)` already enforces CSRF on mutating methods.
 - `web/middleware.go` `secure()` wraps the mux: `nosniff`/`X-Frame-Options`/`Referrer-Policy` headers and a 1 MiB body cap (all routes except `/upload`). No CSP yet (dashboard uses inline `onclick`).
 - In `web/templates/app.js`, never interpolate IRC/feed/user text into `innerHTML` raw: use `financeEscapeHtml()`, `safeHref()` for `href`, and `jsq()` inside single-quoted inline-handler strings.
 - **Dashboard cards with editable inputs must survive the 5s status poll.** `fetchStatus` re-runs `fetchIRCNetworks` (and `fetchAISettings`, …) every 5s while `#admin` is open, and `ircNetworksRender` re-fetches every IRC card, so any `innerHTML = ...` render of a card that holds `<input>`/`<select>` silently resets what the admin is typing back to the server/default value ("my change reverts immediately"). Rules for a new/edited card: (1) put `data-keep-edits` on the container that is re-rendered and render it through `setHTMLKeepEdits(el, html, force)` (skips a poll render once the admin typed in it; the flag clears on a forced render); (2) save and network-switch paths pass `force=true`, poll paths pass nothing; (3) only update DOM-tied state (`window._xRows` index lists) when `setHTMLKeepEdits` returned true, or indices stop matching the DOM; (4) for a `<select>`/URL field instead keep the pick in a JS variable (`aiPicked`, `aiLoadedURL`). Seen twice: LLM card (`68de008`) and flood guard card (interval / Min +l).
+- **Dashboard look**: no inline styles; build cards from the shared classes in `style.css` (`.card-head`, `.card-desc`, `.card-more` for long help, `.form-row`, `.field`, `.input`, `.check`, `.data-table`, `.pager`, `.empty`, `.status-line`) and colours from the theme variables (light/dark/mono). Nav items are plain `#hash` links: `showPanel` runs from `hashchange` and loads that panel, so no `onclick`. Admin-only panels go under `#admin-nav`; `fetchStatus` leaves them on logout and redraws the open panel when the sign-in state changes.
+- **Assets**: `index.html`, `app.js` and `style.css` are embedded, gzipped once at start and served with an ETag. `index.html` is served as is (no template actions, enforced by a test). Chart.js is pinned with an SRI hash: a version bump needs a new hash. A chart keeps the colours it was built with, so theme changes rebuild it (`applyTheme`).
+- Shared upstream fetches (weather) must not use the visitor's request context directly (`context.WithoutCancel`): a page reload cancelled the fetch and the failure was cached for everyone.
 - `/api/logs/*` accept only `#`/`&` channels and configured networks (non-`#` names map to the private-message log).
 - Initial admin password: if `web.auth.password` is empty in config, a random 32-char hex password is generated and printed once to the log.
 
@@ -154,7 +157,7 @@ Deliveries reuse `eventAnnouncements` + `announce` (dedup via `X-GitHub-Delivery
 
 ## Adding a New IRC Command
 
-0. Output goes through `sendPrivmsg`/`sendNotice` only: they are paced (`irc/pacer.go`, ircevent has no flood control), so **never `time.Sleep` in a handler** (it pins one of the 4 command slots) and cap lists at `maxListLines`. Rate-limit anything expensive with `b.rateLimited(target, sender)`. Anything slow or multi-line triggered from an IRC event callback (join, privmsg) must run in `guard.Go`, not on the read loop. Tests use `newCaptureNetwork` (captures output, no network).
+0. Output goes through `sendPrivmsg`/`sendNotice` only: they are paced (`irc/pacer.go`, ircevent has no flood control) and a refused line is logged (MODE/KICK: `chanop`; never call `b.conn.Send/Privmsg` directly), so **never `time.Sleep` in a handler** (it pins one of the 4 command slots) and cap lists at `maxListLines`. Rate-limit anything expensive with `b.rateLimited(target, sender)`. Anything slow or multi-line triggered from an IRC event callback (join, privmsg) must run in `guard.Go`, not on the read loop. Tests use `newCaptureNetwork` (captures output, no network).
 1. Add a handler method on `*Bot` in `irc/bot.go` (or a new file in `irc/`).
 2. Register it in the command dispatch map in `bot.go`.
 3. Add usage text in `internal/ircusage/print.go` (rows are sorted automatically; `!help` and `!help <cmd>` read them — add an optional intro in `about` in `lookup.go` for commands needing explanation).
@@ -185,7 +188,12 @@ go test -race ./...
 
 # Vet
 go vet ./...
+
+# Lint (settings in .golangci.yml, expected result: 0 issues)
+golangci-lint run ./...
 ```
+
+If the linter prints `could not import ... export data version`, it is too old for the installed Go: `go install github.com/golangci/golangci-lint/v2/cmd/golangci-lint@latest`.
 
 Logs go to `logs/<server>_<channel>_<date>.log` (IRC channel events; the channel part is lower-cased by `logger.ChannelFileKey`, older logs may have mixed-case spellings, so readers use `logger.DayLogPaths` to find all of a day's files).  
 Files older than `logger.rotation_days` are gzipped into `logs/archive/`; optional `logger.archive_days` (0 = forever) deletes archives whose logged day is older than that (daily, re-read on rehash). The dashboard log list hides not-joined channels with no day inside the retention window.  

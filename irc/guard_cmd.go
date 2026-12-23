@@ -91,16 +91,16 @@ func (b *ircNetwork) handleGuardCommand(target, sender string, args []string) {
 		return
 	}
 	err := b.editNetwork("!guard", func(n *config.IRCNetworkConfig) error {
-		interval := 0 // keep a dashboard-set interval
+		entry := config.ChannelGuard{Channel: channel, Joins: step, Moderate: true}
 		n.Guard = slices.DeleteFunc(n.Guard, func(g config.ChannelGuard) bool {
 			if strings.EqualFold(g.Channel, channel) {
-				interval = g.Interval
+				entry.Interval, entry.MinLimit = g.Interval, g.MinLimit // set from the dashboard: keep
 				return true
 			}
 			return false
 		})
 		if on {
-			n.Guard = append(n.Guard, config.ChannelGuard{Channel: channel, Joins: step, Moderate: true, Interval: interval})
+			n.Guard = append(n.Guard, entry)
 		}
 		return nil
 	})
@@ -233,6 +233,24 @@ func (b *ircNetwork) applyGuardLimit(run *guardRun, now time.Time) {
 	log.Printf("irc[%s]: guard %s +l %d -> %d (%s)", b.name, run.channel, run.cur, to, why)
 	b.chanop("MODE", run.channel, "+l", strconv.Itoa(to))
 	run.cur = to
+}
+
+// renameMember moves nick to newNick ("" = gone) in every channel it is in and returns those
+// channels: QUIT and NICK name no channel, so this is where they are logged.
+func (b *ircNetwork) renameMember(nick, newNick string) (channels []string) {
+	b.membersMu.Lock()
+	defer b.membersMu.Unlock()
+	for name, members := range b.channelMembers {
+		if _, ok := members[nick]; !ok {
+			continue
+		}
+		delete(members, nick)
+		if newNick != "" {
+			members[newNick] = struct{}{}
+		}
+		channels = append(channels, name)
+	}
+	return channels
 }
 
 func (b *ircNetwork) memberCount(channel string) int {

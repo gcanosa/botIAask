@@ -384,6 +384,18 @@ func (b *Bot) GetConfig() *config.Config {
 	return b.cfg.Load()
 }
 
+// UpdateConfig applies fn to a copy of the live config and swaps it in, without a rehash: for
+// settings the dashboard saves and applies on its own.
+func (b *Bot) UpdateConfig(fn func(cfg *config.Config)) error {
+	next, err := config.CloneConfig(b.getCfg())
+	if err != nil {
+		return err
+	}
+	fn(next)
+	b.cfg.Store(next)
+	return nil
+}
+
 // getCfg is the internal-use alias for GetConfig, used at hot read sites.
 func (b *Bot) getCfg() *config.Config {
 	return b.cfg.Load()
@@ -499,7 +511,7 @@ func (b *ircNetwork) partChannelSession(name string) error {
 	b.sessionJoins = out
 	b.sessionJoinsMu.Unlock()
 	if b.isConnected() {
-		b.conn.Part(partName)
+		_ = b.conn.Part(partName)
 	}
 	return nil
 }
@@ -646,7 +658,7 @@ func (b *ircNetwork) handleCommand(target, message, sender, source string) {
 			if len(parts) > 1 {
 				channel = parts[1]
 			}
-			b.conn.Part(channel)
+			_ = b.conn.Part(channel)
 			if ircChannelTarget(channel) {
 				if err := b.removeIRCChannelFromConfig(channel); err != nil {
 					log.Printf("persist irc channels: %v", err)
@@ -766,25 +778,25 @@ func (b *ircNetwork) handleCommand(target, message, sender, source string) {
 
 				switch cmd {
 				case b.pfx() + "op":
-					b.conn.Send("MODE", target, "+o", targetNick)
+					b.chanop("MODE", target, "+o", targetNick)
 					if b.tracker != nil {
 						b.tracker.LogAdminCommand(b.name)
 					}
 					return
 				case b.pfx() + "deop":
-					b.conn.Send("MODE", target, "-o", targetNick)
+					b.chanop("MODE", target, "-o", targetNick)
 					if b.tracker != nil {
 						b.tracker.LogAdminCommand(b.name)
 					}
 					return
 				case b.pfx() + "voice":
-					b.conn.Send("MODE", target, "+v", targetNick)
+					b.chanop("MODE", target, "+v", targetNick)
 					if b.tracker != nil {
 						b.tracker.LogAdminCommand(b.name)
 					}
 					return
 				case b.pfx() + "devoice":
-					b.conn.Send("MODE", target, "-v", targetNick)
+					b.chanop("MODE", target, "-v", targetNick)
 					if b.tracker != nil {
 						b.tracker.LogAdminCommand(b.name)
 					}
@@ -1771,16 +1783,21 @@ func (b *ircNetwork) handleCTCPRequest(sender, target, content string) {
 		log.Printf("[DEBUG] CTCP Request - Sender: %s, Command: %s", sender, command)
 	}
 
+	// Silent limit: unanswered CTCP floods can't get the bot killed for "Excess Flood".
+	if rl, cfg := b.limiter(), b.getCfg().Bot.RateLimiting; rl != nil && cfg != nil && !rl.Allow(b.name, sender, "ctcp", cfg.Burst) {
+		return
+	}
+
 	switch command {
 	case "VERSION":
 		response := fmt.Sprintf("\x01VERSION botIAask:%s:Go/ergochat\x01", b.version)
-		b.conn.Notice(sender, response)
+		b.transmit("NOTICE", sender, response)
 	case "TIME":
 		response := fmt.Sprintf("\x01TIME %s\x01", time.Now().Format(time.RFC1123))
-		b.conn.Notice(sender, response)
+		b.transmit("NOTICE", sender, response)
 	case "UPTIME":
 		response := fmt.Sprintf("\x01UPTIME %s\x01", b.GetUptime())
-		b.conn.Notice(sender, response)
+		b.transmit("NOTICE", sender, response)
 	}
 }
 
@@ -1790,10 +1807,8 @@ func (b *ircNetwork) transmit(command, target, message string) {
 		b.testSend(command, target, message)
 		return
 	}
-	if command == "NOTICE" {
-		b.conn.Notice(target, message)
-	} else {
-		b.conn.Privmsg(target, message)
+	if err := b.conn.Send(command, target, message); err != nil {
+		log.Printf("irc[%s]: %s to %s not sent: %v", b.name, command, target, err)
 	}
 }
 

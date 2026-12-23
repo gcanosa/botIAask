@@ -62,6 +62,17 @@ func TestGuardCommand(t *testing.T) {
 	}
 }
 
+// "!guard on" for an already guarded channel changes joins only: what the dashboard set stays.
+func TestGuardOnKeepsDashboardSettings(t *testing.T) {
+	n, _ := guardNetwork(t)
+	n.getCfg().IRC.Networks[0].Guard = []config.ChannelGuard{{Channel: "#c", Joins: 5, Interval: 90, MinLimit: 200}}
+	n.handleGuardCommand("#c", "alice", strings.Fields("on 3"))
+	want := config.ChannelGuard{Channel: "#c", Joins: 3, Moderate: true, Interval: 90, MinLimit: 200}
+	if g := n.netCfg().Guard; len(g) != 1 || g[0] != want {
+		t.Fatalf("got %+v, want %+v", g, want)
+	}
+}
+
 // Config edits (the dashboard path): unchanged entries are left alone, a dropped +m sends -m
 // (the +l already set is kept), a removed limit-only guard sends -l, and a forced sync (366
 // after a rejoin) re-sends the modes.

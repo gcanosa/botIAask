@@ -24,7 +24,7 @@ func TestRedditSubsRoundTrip(t *testing.T) {
 	if rec := do(http.MethodPost, "/api/reddit/subs", `{"name":"r/golang","channels":["libera:#go"]}`); rec.Code != http.StatusOK {
 		t.Fatalf("add: %d %s", rec.Code, rec.Body)
 	}
-	if got := cfg.Reddit.Subreddits; len(got) != 1 || got[0].Name != "golang" || got[0].Channels[0] != "libera:#go" {
+	if got := s.getConfig().Reddit.Subreddits; len(got) != 1 || got[0].Name != "golang" || got[0].Channels[0] != "libera:#go" {
 		t.Fatalf("after add: %+v", got)
 	}
 	for _, body := range []string{
@@ -36,13 +36,13 @@ func TestRedditSubsRoundTrip(t *testing.T) {
 			t.Errorf("%s accepted", body)
 		}
 	}
-	if len(cfg.Reddit.Subreddits) != 1 {
-		t.Fatalf("rejected add left config changed: %+v", cfg.Reddit.Subreddits)
+	if len(s.getConfig().Reddit.Subreddits) != 1 {
+		t.Fatalf("rejected add left config changed: %+v", s.getConfig().Reddit.Subreddits)
 	}
-	if rec := do(http.MethodPatch, "/api/reddit/subs", `{"name":"GOLANG","channels":[]}`); rec.Code != http.StatusOK || len(cfg.Reddit.Subreddits[0].Channels) != 0 {
-		t.Fatalf("edit: %d %s %+v", rec.Code, rec.Body, cfg.Reddit.Subreddits)
+	if rec := do(http.MethodPatch, "/api/reddit/subs", `{"name":"GOLANG","channels":[]}`); rec.Code != http.StatusOK || len(s.getConfig().Reddit.Subreddits[0].Channels) != 0 {
+		t.Fatalf("edit: %d %s %+v", rec.Code, rec.Body, s.getConfig().Reddit.Subreddits)
 	}
-	if rec := do(http.MethodDelete, "/api/reddit/subs?name=golang", ""); rec.Code != http.StatusOK || len(cfg.Reddit.Subreddits) != 0 {
+	if rec := do(http.MethodDelete, "/api/reddit/subs?name=golang", ""); rec.Code != http.StatusOK || len(s.getConfig().Reddit.Subreddits) != 0 {
 		t.Fatalf("delete: %d %s", rec.Code, rec.Body)
 	}
 }

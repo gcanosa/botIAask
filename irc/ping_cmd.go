@@ -130,7 +130,7 @@ func (b *ircNetwork) startCTCPPing(target, sender string) {
 	b.pendingPings[key] = pendingPing{token: tok, target: target, start: time.Now()}
 	b.pingMu.Unlock()
 
-	b.conn.Privmsg(sender, "\x01PING "+tok+"\x01")
+	b.transmit("PRIVMSG", sender, "\x01PING "+tok+"\x01")
 
 	time.AfterFunc(ctcpPingTimeout, guard.Wrap("ctcp ping timeout", func() {
 		b.pingMu.Lock()

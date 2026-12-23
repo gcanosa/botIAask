@@ -118,10 +118,10 @@ func TestGitHubRepos_AddPersistsCiphertextNotPlaintext(t *testing.T) {
 		t.Fatalf("add: %d %s", rec.Code, rec.Body.String())
 	}
 
-	if len(cfg.GitHubTracker.Repos) != 1 {
-		t.Fatalf("expected 1 repo persisted, got %d", len(cfg.GitHubTracker.Repos))
+	if len(s.getConfig().GitHubTracker.Repos) != 1 {
+		t.Fatalf("expected 1 repo persisted, got %d", len(s.getConfig().GitHubTracker.Repos))
 	}
-	stored := cfg.GitHubTracker.Repos[0]
+	stored := s.getConfig().GitHubTracker.Repos[0]
 	if stored.TokenEncrypted == "" || stored.TokenEncrypted == "ghp_supersecret" {
 		t.Fatalf("expected token stored encrypted (not plaintext, not empty), got %q", stored.TokenEncrypted)
 	}
@@ -162,8 +162,8 @@ func TestGitHubRepoEdit_BlankTokenPreservesExisting(t *testing.T) {
 	if rec.Code != http.StatusOK {
 		t.Fatalf("edit: %d %s", rec.Code, rec.Body.String())
 	}
-	if cfg.GitHubTracker.Repos[0].TokenEncrypted != "existing-ciphertext" {
-		t.Fatalf("expected ciphertext preserved when token omitted, got %q", cfg.GitHubTracker.Repos[0].TokenEncrypted)
+	if s.getConfig().GitHubTracker.Repos[0].TokenEncrypted != "existing-ciphertext" {
+		t.Fatalf("expected ciphertext preserved when token omitted, got %q", s.getConfig().GitHubTracker.Repos[0].TokenEncrypted)
 	}
 }
 
@@ -181,7 +181,7 @@ func TestGitHubRepoEdit_NonBlankTokenReplaces(t *testing.T) {
 	if rec.Code != http.StatusOK {
 		t.Fatalf("edit: %d %s", rec.Code, rec.Body.String())
 	}
-	got := cfg.GitHubTracker.Repos[0].TokenEncrypted
+	got := s.getConfig().GitHubTracker.Repos[0].TokenEncrypted
 	if got == "existing-ciphertext" || got == "new-token-value" || got == "" {
 		t.Fatalf("expected ciphertext replaced with a new (encrypted, non-plaintext) value, got %q", got)
 	}
@@ -220,8 +220,8 @@ func TestGitHubRepoEdit_ExplicitEmptyTokenClears(t *testing.T) {
 	if rec.Code != http.StatusOK {
 		t.Fatalf("edit: %d %s", rec.Code, rec.Body.String())
 	}
-	if cfg.GitHubTracker.Repos[0].TokenEncrypted != "" {
-		t.Fatalf("expected explicit empty token to clear the stored ciphertext, got %q", cfg.GitHubTracker.Repos[0].TokenEncrypted)
+	if s.getConfig().GitHubTracker.Repos[0].TokenEncrypted != "" {
+		t.Fatalf("expected explicit empty token to clear the stored ciphertext, got %q", s.getConfig().GitHubTracker.Repos[0].TokenEncrypted)
 	}
 }
 
@@ -280,10 +280,10 @@ func TestGitHubRepos_WebhookNeedsSecret(t *testing.T) {
 	if rec := doGitHubReposRequest(t, s, cookie, csrfToken, http.MethodPost, body); rec.Code != http.StatusOK {
 		t.Fatalf("add with secret: %d %s", rec.Code, rec.Body.String())
 	}
-	if !cfg.GitHubTracker.Repos[0].Webhook {
+	if !s.getConfig().GitHubTracker.Repos[0].Webhook {
 		t.Fatal("webhook flag not stored")
 	}
-	if rec := doGitHubRepoEdit(t, s, cookie, csrfToken, `{"owner":"o","repo":"r","webhook":false}`); rec.Code != http.StatusOK || cfg.GitHubTracker.Repos[0].Webhook {
+	if rec := doGitHubRepoEdit(t, s, cookie, csrfToken, `{"owner":"o","repo":"r","webhook":false}`); rec.Code != http.StatusOK || s.getConfig().GitHubTracker.Repos[0].Webhook {
 		t.Fatalf("edit back to polling: %d %s", rec.Code, rec.Body.String())
 	}
 }

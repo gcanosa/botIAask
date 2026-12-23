@@ -73,8 +73,8 @@ func TestRSSSettingsSaveIsCSRFProtectedAndPersists(t *testing.T) {
 	if recNoToken.Code != http.StatusUnauthorized {
 		t.Fatalf("expected 401 without CSRF token, got %d: %s", recNoToken.Code, recNoToken.Body.String())
 	}
-	if cfg.RSS.URLShortener != "is.gd" {
-		t.Fatalf("config must not change on a rejected request, got %q", cfg.RSS.URLShortener)
+	if got := s.getConfig().RSS.URLShortener; got != "is.gd" {
+		t.Fatalf("config must not change on a rejected request, got %q", got)
 	}
 
 	// Mint a token via the same endpoint the frontend now calls, then retry.
@@ -97,8 +97,8 @@ func TestRSSSettingsSaveIsCSRFProtectedAndPersists(t *testing.T) {
 		t.Fatalf("expected 200 with valid CSRF token, got %d: %s", recWithToken.Code, recWithToken.Body.String())
 	}
 
-	if cfg.RSS.URLShortener != "v.gd" {
-		t.Fatalf("in-memory config not updated: got %q, want v.gd", cfg.RSS.URLShortener)
+	if got := s.getConfig().RSS.URLShortener; got != "v.gd" {
+		t.Fatalf("in-memory config not updated: got %q, want v.gd", got)
 	}
 
 	onDisk, err := config.LoadConfig(config.DefaultConfigPath)

@@ -190,7 +190,9 @@ func isLocalhost(host string) bool {
 func (s *Server) handleLogout(w http.ResponseWriter, r *http.Request) {
 	cookie, err := r.Cookie("admin_session")
 	if err == nil {
-		s.authDB.DeleteSession(cookie.Value)
+		if err := s.authDB.DeleteSession(cookie.Value); err != nil {
+			log.Printf("[web] logout: session not deleted, it stays valid until it expires: %v", err)
+		}
 	}
 
 	secure := true

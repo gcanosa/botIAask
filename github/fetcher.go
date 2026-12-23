@@ -287,6 +287,8 @@ func (f *Fetcher) pollRepo(r config.GitHubTrackerRepoConfig) (stop bool) {
 			rateRemaining = result.RateRemaining
 		}
 		f.setRepoStatus(repoKey, RepoStatus{OK: false, Error: err.Error(), RateRemaining: rateRemaining})
+		// pollBranches already stored the new heads: commits not announced now never would be.
+		f.announce(r, anns, false)
 		return false
 	}
 

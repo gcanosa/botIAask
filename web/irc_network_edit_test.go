@@ -87,7 +87,7 @@ func TestIRCNetworkEdit_QuitMessagePreservedWhenOmitted(t *testing.T) {
 		t.Fatalf("edit: %d %s", rec.Code, rec.Body.String())
 	}
 
-	if got := cfg.IRC.Networks[0].QuitMessage; got != "custom bye" {
+	if got := s.getConfig().IRC.Networks[0].QuitMessage; got != "custom bye" {
 		t.Fatalf("quit_message wiped: got %q, want %q preserved", got, "custom bye")
 	}
 }
@@ -107,7 +107,7 @@ func TestIRCNetworkEdit_EnabledPreservedWhenOmitted(t *testing.T) {
 		t.Fatalf("edit: %d %s", rec.Code, rec.Body.String())
 	}
 
-	if got := cfg.IRC.Networks[0].IsEnabled(); got {
+	if got := s.getConfig().IRC.Networks[0].IsEnabled(); got {
 		t.Fatal("enabled was silently flipped to true by an edit that omitted the field")
 	}
 }
@@ -129,7 +129,7 @@ func TestIRCNetworkEdit_SASLPasswordPreservedWhenBlank(t *testing.T) {
 		t.Fatalf("edit: %d %s", rec.Code, rec.Body.String())
 	}
 
-	svc := cfg.IRC.Networks[0].Services
+	svc := s.getConfig().IRC.Networks[0].Services
 	if svc.Password != "supersecret" {
 		t.Fatalf("password wiped: got %q, want preserved", svc.Password)
 	}
@@ -152,7 +152,7 @@ func TestIRCNetworkEdit_TLSSkipVerifyPreservedWhenOmitted(t *testing.T) {
 		t.Fatalf("edit: %d %s", rec.Code, rec.Body.String())
 	}
 
-	if !cfg.IRC.Networks[0].TLSSkipVerify {
+	if !s.getConfig().IRC.Networks[0].TLSSkipVerify {
 		t.Fatal("tls_skip_verify was silently cleared by an edit that omitted the field")
 	}
 }
@@ -173,5 +173,22 @@ func TestIRCNetworkEdit_RejectedEditIsRolledBack(t *testing.T) {
 	n := s.getConfig().IRC.Networks[0]
 	if n.Server != "irc.libera.chat" || n.Port != 6697 || n.Nickname != "bot" || n.Services.Enabled {
 		t.Fatalf("rejected edit left in memory: %+v", n)
+	}
+}
+
+// Names are decoded once: decoding "#c++" again gives "#c", and the wrong channel was removed.
+func TestIRCChannelDeleteKeepsPlusSigns(t *testing.T) {
+	cfg := &config.Config{IRC: config.IRCConfig{Networks: []config.IRCNetworkConfig{
+		{Name: "libera", Server: "irc.libera.chat", Port: 6697, Nickname: "bot",
+			Channels: []config.IRChannel{{Name: "#c"}, {Name: "#c++"}}},
+	}}}
+	s, cookie, csrfToken := setupNetworkEditTest(t, cfg)
+	req := httptest.NewRequest(http.MethodDelete, "/api/irc/channels?network=libera&name=%23c%2B%2B", nil)
+	req.AddCookie(cookie)
+	req.Header.Set("X-CSRF-Token", csrfToken)
+	rec := httptest.NewRecorder()
+	s.handleIRCChannels(rec, req)
+	if left := s.getConfig().IRC.Networks[0].Channels; rec.Code != http.StatusOK || len(left) != 1 || left[0].Name != "#c" {
+		t.Fatalf("%d %s, left %+v, want only #c", rec.Code, rec.Body, left)
 	}
 }

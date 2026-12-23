@@ -1,0 +1,19 @@
+# golangci-lint run ./...
+version: "2"
+linters:
+  settings:
+    errcheck:
+      exclude-functions:
+        - (*encoding/json.Encoder).Encode # HTTP replies: the client is gone, nothing to do
+        - (net/http.ResponseWriter).Write
+        - (*database/sql.Tx).Rollback # deferred, a no-op after Commit
+    staticcheck:
+      checks: ["all", "-ST1000", "-ST1003", "-ST1005", "-ST1016", "-ST1020", "-ST1021", "-ST1022", "-QF*"] # ST1005: errors shown as is to users
+  exclusions:
+    presets: [std-error-handling] # Close, Fprint*, os.Remove
+    rules:
+      - path: _test\.go
+        linters: [errcheck]
+issues:
+  max-issues-per-linter: 0
+  max-same-issues: 0

@@ -248,7 +248,9 @@ func (s *Server) handleUploadFile(w http.ResponseWriter, r *http.Request, token 
 		return
 	}
 	n, err := io.Copy(out, io.LimitReader(file, s.maxUploadBytes()+1))
-	out.Close()
+	if cerr := out.Close(); err == nil {
+		err = cerr // a failed flush (disk full) leaves a truncated file
+	}
 	if err != nil {
 		os.Remove(diskPath)
 		http.Error(w, "Error saving file", http.StatusInternalServerError)

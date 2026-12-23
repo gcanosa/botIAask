@@ -471,6 +471,8 @@ func (b *Bot) buildNetwork(netCfg config.IRCNetworkConfig) *ircNetwork {
 		ReconnectFreq: 30 * time.Second,
 		KeepAlive:     60 * time.Second,
 		Timeout:       30 * time.Second,
+		// Without this a line over 512 bytes is refused and never appears.
+		AllowTruncation: true,
 	}
 
 	if netCfg.UseSSL && netCfg.TLSSkipVerify {
@@ -803,16 +805,9 @@ func (b *Bot) buildNetwork(netCfg config.IRCNetworkConfig) *ircNetwork {
 		if len(e.Params) > 0 {
 			message = e.Params[0]
 		}
-		// For quits, we log to all configured channels as we might not have a full state tracker
-		for _, channel := range n.netCfg().Channels {
-			logger.LogChannelEvent(n.name, channel.Name, logger.EventQuit, sender, message, "")
+		for _, channel := range n.renameMember(sender, "") {
+			logger.LogChannelEvent(n.name, channel, logger.EventQuit, sender, message, "")
 		}
-
-		n.membersMu.Lock()
-		for _, members := range n.channelMembers {
-			delete(members, sender)
-		}
-		n.membersMu.Unlock()
 
 		// A quit ends the admin session: whoever takes the nick next must not inherit it
 		// (admin notices, "logged-in admin" stats).
@@ -838,18 +833,9 @@ func (b *Bot) buildNetwork(netCfg config.IRCNetworkConfig) *ircNetwork {
 		}
 		sender := e.Nick()
 		newNick := e.Params[0]
-		for _, channel := range n.netCfg().Channels {
-			logger.LogChannelEvent(n.name, channel.Name, logger.EventNick, sender, newNick, "")
+		for _, channel := range n.renameMember(sender, newNick) {
+			logger.LogChannelEvent(n.name, channel, logger.EventNick, sender, newNick, "")
 		}
-
-		n.membersMu.Lock()
-		for _, members := range n.channelMembers {
-			if _, exists := members[sender]; exists {
-				delete(members, sender)
-				members[newNick] = struct{}{}
-			}
-		}
-		n.membersMu.Unlock()
 
 		b.loginsMu.Lock()
 		oldKey := adminSessionKey(n.name, sender)
@@ -947,7 +933,7 @@ func (b *Bot) ApplyLiveConfig(newCfg *config.Config) {
 		oldAuto := config.IRChannelNamesAutoJoin(oldN.Channels)
 		newAuto := config.IRChannelNamesAutoJoin(newN.Channels)
 		for _, ch := range channelListDifference(oldAuto, newAuto) {
-			net.conn.Part(ch)
+			_ = net.conn.Part(ch)
 		}
 		for _, chName := range channelListDifference(newAuto, oldAuto) {
 			if entry, ok := config.FindIRChannelByName(newN.Channels, chName); ok {

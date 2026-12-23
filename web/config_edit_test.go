@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"botIAask/config"
+	"botIAask/irc"
 )
 
 func newEditServer(t *testing.T) *Server {
@@ -22,8 +23,8 @@ func newEditServer(t *testing.T) *Server {
 	return &Server{cfg: cfg}
 }
 
-// A rejected or unsaveable edit must leave the in-memory config exactly as it was (same pointer,
-// because fetchers share it), instead of poisoning the next unrelated save.
+// A rejected or unsaveable edit must leave the in-memory config exactly as it was, instead of
+// poisoning the next unrelated save.
 func TestMutateConfigRollsBack(t *testing.T) {
 	s := newEditServer(t)
 	orig := s.cfg
@@ -85,5 +86,43 @@ func TestAdminListTargets(t *testing.T) {
 	}
 	if _, ok := adminList(cfg, "nope"); ok {
 		t.Fatal("unknown network accepted")
+	}
+}
+
+// The dashboard and IRC commands both save the config: neither may undo what the other saved.
+func TestDashboardAndIRCSavesKeepEachOther(t *testing.T) {
+	s := newEditServer(t)
+	botCfg, err := config.CloneConfig(s.cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	s.bot = irc.NewBot(botCfg, nil)
+	setMinutes := func(n int) func(c *config.Config) (int, error) {
+		return func(c *config.Config) (int, error) { c.Web.WeatherRefreshMinutes = n; return 0, nil }
+	}
+
+	// Dashboard save without a rehash, then an IRC command saves the bot's copy.
+	if !s.mutateLive(httptest.NewRecorder(), setMinutes(45)) {
+		t.Fatal("not saved")
+	}
+	if got := s.bot.GetConfig().Web.WeatherRefreshMinutes; got != 45 {
+		t.Fatalf("bot still has %d: the next !aop would write it back", got)
+	}
+
+	// !join saves the bot's copy without telling the dashboard, then the dashboard saves.
+	b := s.bot.GetConfig()
+	b.IRC.Networks[0].Channels = append(b.IRC.Networks[0].Channels, config.IRChannel{Name: "#joined"})
+	if err := config.SaveConfig(config.DefaultConfigPath, b); err != nil {
+		t.Fatal(err)
+	}
+	if !s.mutateLive(httptest.NewRecorder(), setMinutes(50)) {
+		t.Fatal("not saved")
+	}
+	disk, err := config.LoadConfig(config.DefaultConfigPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if disk.Web.WeatherRefreshMinutes != 50 || len(disk.IRC.Networks[0].Channels) != 1 {
+		t.Fatalf("minutes=%d channels=%+v, want 50 and #joined", disk.Web.WeatherRefreshMinutes, disk.IRC.Networks[0].Channels)
 	}
 }

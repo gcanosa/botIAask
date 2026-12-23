@@ -165,7 +165,7 @@ func (a *AuthDatabase) ValidateSession(token string) (int, bool, error) {
 	}
 
 	if time.Now().After(expiresAt) {
-		a.db.Exec("DELETE FROM web_sessions WHERE token = ?", token)
+		_, _ = a.db.Exec("DELETE FROM web_sessions WHERE token = ?", token)
 		return 0, false, fmt.Errorf("session expired")
 	}
 
@@ -406,7 +406,7 @@ func (a *AuthDatabase) ValidateCSRFToken(token, sessionToken string) bool {
 	}
 
 	if time.Now().After(expiresAt) {
-		a.db.Exec("DELETE FROM csrf_tokens WHERE token = ?", token)
+		_, _ = a.db.Exec("DELETE FROM csrf_tokens WHERE token = ?", token)
 		return false
 	}
 

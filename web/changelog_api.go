@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"botIAask/config"
+	"botIAask/internal/httpx"
 )
 
 func (s *Server) handleChangelog(w http.ResponseWriter, r *http.Request) {
@@ -168,7 +169,7 @@ func fetchFromGitHub(ghCfg config.GitHubConfig, limit int) []map[string]interfac
 		} `json:"commit"`
 	}
 
-	if err := json.NewDecoder(resp.Body).Decode(&commits); err != nil {
+	if err := httpx.DecodeJSON(resp.Body, httpx.MaxBody, &commits); err != nil {
 		log.Printf("github changelog: decode failed: %v", err)
 		return nil
 	}

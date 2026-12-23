@@ -1,6 +1,7 @@
 package web
 
 import (
+	"context"
 	"errors"
 	"net/http"
 	"net/http/httptest"
@@ -45,5 +46,24 @@ func TestWeatherFailureIsCoolingDown(t *testing.T) {
 	s.handleWeather(rec, httptest.NewRequest(http.MethodGet, "/api/weather", nil))
 	if ft.calls.Load() != first {
 		t.Fatal("request inside the cool-down hit the upstream again")
+	}
+}
+
+type ctxTransport struct{ err error }
+
+func (c *ctxTransport) RoundTrip(r *http.Request) (*http.Response, error) {
+	c.err = r.Context().Err()
+	return nil, errors.New("upstream down")
+}
+
+// A visitor who leaves while the shared forecast loads must not cancel it for everyone.
+func TestWeatherFetchSurvivesClientDisconnect(t *testing.T) {
+	ct := &ctxTransport{err: errors.New("not called")}
+	s := &Server{cfg: &config.Config{}, weatherClient: &http.Client{Transport: ct}}
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	s.handleWeather(httptest.NewRecorder(), httptest.NewRequest(http.MethodGet, "/api/weather", nil).WithContext(ctx))
+	if ct.err != nil {
+		t.Fatalf("upstream request context: %v, want live", ct.err)
 	}
 }

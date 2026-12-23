@@ -185,3 +185,29 @@ func TestPollRepo_BranchHeadsOneLinePerCommit(t *testing.T) {
 		t.Fatalf("nothing new, nothing printed: %v", bot.broadcasts)
 	}
 }
+
+// The branch heads are stored before the Events API is asked: when that call fails, the commits
+// found must still be announced, since the next poll no longer sees them as new.
+func TestPollRepo_CommitsAnnouncedWhenEventsFail(t *testing.T) {
+	bot := &recordingBot{}
+	f, d := newAnnounceFetcher(t, bot)
+	if err := d.SetBranchHead("owner/repo", "main", "aaa1111"); err != nil {
+		t.Fatal(err)
+	}
+	withTestServer(t, func(w http.ResponseWriter, r *http.Request) {
+		switch {
+		case strings.HasSuffix(r.URL.Path, "/branches"):
+			fmt.Fprint(w, `[{"name":"main","commit":{"sha":"bbb2222"}}]`)
+		case strings.HasSuffix(r.URL.Path, "/commits"):
+			fmt.Fprint(w, `[
+				{"sha":"bbb2222","commit":{"message":"second","author":{"name":"A"},"committer":{"date":"2026-11-24T10:01:00Z"}},"author":{"login":"alice"}},
+				{"sha":"aaa1111","commit":{"message":"first","author":{"name":"A"},"committer":{"date":"2026-11-24T10:00:00Z"}},"author":{"login":"alice"}}]`)
+		default:
+			http.Error(w, "down", http.StatusBadGateway)
+		}
+	})
+	f.pollRepo(config.GitHubTrackerRepoConfig{Owner: "owner", Repo: "repo", Channels: []string{"libera:#dev"}})
+	if len(bot.broadcasts) != 1 || !strings.Contains(bot.broadcasts[0], ": second") {
+		t.Fatalf("want the new commit announced, got %v", bot.broadcasts)
+	}
+}

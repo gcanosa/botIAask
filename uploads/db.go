@@ -651,7 +651,11 @@ func (d *Database) pendingUploads(extra string) ([]*Upload, error) {
 		return nil, err
 	}
 	defer rows.Close()
-	return scanUploads(rows, pendingRow)
+	list, err := scanUploads(rows, pendingRow)
+	if list == nil {
+		list = []*Upload{} // the dashboard needs [] in the JSON, not null
+	}
+	return list, err
 }
 
 // GetPendingTickets returns all items awaiting approval (pastes and files) — for IRC.

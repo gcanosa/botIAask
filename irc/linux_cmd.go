@@ -196,7 +196,7 @@ func fetchKernel(ctx context.Context) (trees, lts string) {
 	wg.Add(1)
 	guard.Go("kernel eol", func() {
 		defer wg.Done()
-		linuxGetJSON(ctx, linuxEOLAPI+"linux", &p)
+		_ = linuxGetJSON(ctx, linuxEOLAPI+"linux", &p)
 	})
 	err := linuxGetJSON(ctx, linuxKernel, &k)
 	wg.Wait()

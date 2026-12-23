@@ -101,7 +101,7 @@ func (s *Server) handleGitHubTrackerSettings(w http.ResponseWriter, r *http.Requ
 
 		var oldEnabled bool
 		var oldInterval int
-		if !s.mutateConfig(w, func(cfg *config.Config) (int, error) {
+		if !s.mutateLive(w, func(cfg *config.Config) (int, error) {
 			oldEnabled, oldInterval = cfg.GitHubTracker.Enabled, cfg.GitHubTracker.IntervalMinutes
 			cfg.GitHubTracker.Enabled = req.Enabled
 			cfg.GitHubTracker.IntervalMinutes = req.IntervalMinutes

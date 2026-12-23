@@ -142,3 +142,17 @@ func TestOpenUpgradesPreExpiresAtDatabase(t *testing.T) {
 		}
 	}
 }
+
+// The dashboard maps over the pending lists, so an empty one must encode as [], not null.
+func TestPendingListsAreNeverNil(t *testing.T) {
+	d, err := NewDatabase(t.TempDir()+"/u.db", t.TempDir(), t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer d.Close()
+	for name, get := range map[string]func() ([]*Upload, error){"pastes": d.GetPendingPastes, "files": d.GetPendingFiles} {
+		if list, err := get(); err != nil || list == nil {
+			t.Errorf("%s: got %v, %v; want an empty list", name, list, err)
+		}
+	}
+}

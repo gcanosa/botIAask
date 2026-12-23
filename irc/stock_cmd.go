@@ -247,21 +247,22 @@ func stockResolve(ctx context.Context, q string) ([]stockCand, error) {
 
 func stockFetch(ctx context.Context, sym string, p stockPeriod) (*stockChart, error) {
 	key := stockKey{sym, p.rng}
-	if c, ok := stockChartCache.Get(key); ok {
-		return c, nil
+	c, ok := stockChartCache.Get(key)
+	if !ok {
+		var r yahooChartResp
+		err := stockGet(ctx, stockChartAPI+url.PathEscape(sym)+"?range="+p.rng+"&interval="+p.interval, &r)
+		if err != nil {
+			return nil, err
+		}
+		if c, err = parseStockChart(&r); err != nil {
+			return nil, err
+		}
+		stockChartCache.Put(key, c)
 	}
-	var r yahooChartResp
-	if err := stockGet(ctx, stockChartAPI+url.PathEscape(sym)+"?range="+p.rng+"&interval="+p.interval, &r); err != nil {
-		return nil, err
-	}
-	c, err := parseStockChart(&r)
-	if err != nil {
-		return nil, err
-	}
+	// Also for a cached chart: "now" and "1d" share one, and "now" is fine without bars.
 	if p.label != "now" && len(c.Bars) == 0 {
 		return nil, errStockNoData
 	}
-	stockChartCache.Put(key, c)
 	return c, nil
 }
 

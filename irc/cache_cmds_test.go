@@ -57,7 +57,7 @@ func TestLinuxPartialAnswerIsNotCached(t *testing.T) {
 		switch {
 		case strings.Contains(r.URL.Path, "kernel"):
 			if !kernelUp.Load() {
-				http.Error(w, "down", 503)
+				http.Error(w, "down", http.StatusServiceUnavailable)
 				return
 			}
 			w.Write([]byte(`{"releases":[{"moniker":"stable","version":"7.2.10"}]}`))

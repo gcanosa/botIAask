@@ -2,6 +2,7 @@ package irc
 
 import (
 	"fmt"
+	"log"
 	"strconv"
 	"strings"
 	"sync"
@@ -56,7 +57,9 @@ func (b *ircNetwork) chanop(command, channel string, params ...string) {
 		b.testSend(command, channel, strings.Join(params, " "))
 		return
 	}
-	b.conn.Send(command, append([]string{channel}, params...)...)
+	if err := b.conn.Send(command, append([]string{channel}, params...)...); err != nil {
+		log.Printf("irc[%s]: %s %s not sent: %v", b.name, command, channel, err)
+	}
 }
 
 func akickReason(r string) string {

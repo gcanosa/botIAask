@@ -11,23 +11,16 @@ import (
 // updateNetworkServices applies fn to one network's Services block, then saves the config.
 // Secrets are encrypted by config.SaveConfig; nothing here writes them anywhere else.
 func (s *Server) updateNetworkServices(name string, fn func(*config.ServicesConfig) error) (status int, err error) {
-	s.cfgMu.Lock()
-	defer s.cfgMu.Unlock()
-	i := config.IRCNetworkIndex(s.cfg.IRC.Networks, name)
-	if i < 0 {
-		return http.StatusNotFound, errNetworkNotFound
-	}
-	backup := s.cfg.IRC.Networks[i].Services
-	svc := backup
-	if err := fn(&svc); err != nil {
-		return http.StatusBadRequest, err
-	}
-	s.cfg.IRC.Networks[i].Services = svc
-	if err := config.SaveConfig(config.DefaultConfigPath, s.cfg); err != nil {
-		s.cfg.IRC.Networks[i].Services = backup // keep memory in step with disk
-		return http.StatusInternalServerError, err
-	}
-	return 0, nil
+	return s.editConfig(func(cfg *config.Config) (int, error) {
+		i := config.IRCNetworkIndex(cfg.IRC.Networks, name)
+		if i < 0 {
+			return http.StatusNotFound, errNetworkNotFound
+		}
+		if err := fn(&cfg.IRC.Networks[i].Services); err != nil {
+			return http.StatusBadRequest, err
+		}
+		return 0, nil
+	})
 }
 
 type simpleErr string

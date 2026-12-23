@@ -1,7 +1,9 @@
 package irc
 
 import (
+	"errors"
 	"fmt"
+	"os"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -186,5 +188,54 @@ func TestTodoAndReminderCapsAndListLength(t *testing.T) {
 	n.handleCommand("#c", "!reminder list", "alice", "alice!u@h")
 	if got := out.all(); len(got)-before != maxListLines+1 {
 		t.Fatalf("reminder list printed %d lines, want %d", len(got)-before, maxListLines+1)
+	}
+}
+
+// QUIT and NICK name no channel: they belong in the logs of the channels the user was in
+// (session-only joins included), not in every configured channel's.
+func TestQuitAndNickLoggedWhereTheUserWas(t *testing.T) {
+	n, _ := newEventNetwork(t)
+	n.getCfg().IRC.Networks[0].Channels = []config.IRChannel{{Name: "#c"}, {Name: "#other"}}
+	fire(n, "bob!u@h", "JOIN", "#c")
+	fire(n, "bob!u@h", "JOIN", "#session")
+	fire(n, "bob!u@h", "NICK", "robert")
+	fire(n, "robert!u@h", "QUIT", "bye")
+	logger.CloseAll()
+	read := func(ch string) string {
+		files, _ := filepath.Glob("logs/test_" + ch + "_*.log")
+		if len(files) == 0 {
+			return ""
+		}
+		data, _ := os.ReadFile(files[0])
+		return string(data)
+	}
+	for _, ch := range []string{"c", "session"} {
+		if got := read(ch); !strings.Contains(got, "bob is now known as robert") || !strings.Contains(got, "robert has quit") {
+			t.Fatalf("#%s log: %q", ch, got)
+		}
+	}
+	if got := read("other"); got != "" {
+		t.Fatalf("#other was never joined by bob, log: %q", got)
+	}
+}
+
+func TestLongLinesAreCutNotDropped(t *testing.T) {
+	n, _ := newEventNetwork(t)
+	n.conn.MaxLineLen = 512 // what Connect sets
+	// Not connected, so an error is expected, but it must not be about the length.
+	if err := n.conn.Privmsg("#c", strings.Repeat("x", 600)); err == nil || errors.Is(err, ircmsg.ErrorBodyTooLong) {
+		t.Fatalf("a 600-byte line would be dropped: %v", err)
+	}
+}
+
+func TestCTCPFloodIsLimited(t *testing.T) {
+	n, out := newEventNetwork(t)
+	n.getCfg().Bot.RateLimiting = &config.RateLimitConfig{Burst: 2}
+	n.rateLimiter = NewRateLimiter(time.Minute)
+	for range 10 {
+		fire(n, "flood!f@host.test", "PRIVMSG", "bot", "\x01VERSION\x01")
+	}
+	if got := out.all(); len(got) != 2 {
+		t.Fatalf("%d replies to 10 CTCP requests, want 2: %q", len(got), got)
 	}
 }

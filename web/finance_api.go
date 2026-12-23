@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"botIAask/crypto"
+	"botIAask/internal/httpx"
 	"botIAask/irc"
 )
 
@@ -22,10 +23,10 @@ func (s *Server) forexSnapshot() (map[string]float64, time.Time) {
 	s.forexMu.Lock()
 	defer s.forexMu.Unlock()
 
-	// If cache is empty, retry — but only once per minute, so a persistently failing/
-	// rate-limited upstream doesn't turn every dashboard page load into a fresh API hit.
-	cacheEmpty := len(s.forexCache) == 0
-	if (cacheEmpty && time.Since(s.forexLastAttempt) > 1*time.Minute) || time.Since(s.forexUpdate) > 1*time.Hour {
+	// Retry at most once per minute, so a persistently failing/rate-limited upstream doesn't
+	// turn every dashboard page load into a fresh API hit.
+	stale := len(s.forexCache) == 0 || time.Since(s.forexUpdate) > 1*time.Hour
+	if stale && time.Since(s.forexLastAttempt) > 1*time.Minute {
 		s.forexLastAttempt = time.Now()
 		forex := map[string]float64{}
 
@@ -40,9 +41,9 @@ func (s *Server) forexSnapshot() (map[string]float64, time.Time) {
 		if usdRates, err := irc.CachedFetchRates("USD"); err == nil {
 			if rate, ok := usdRates.Rates["ARS"]; ok {
 				forex["usd_ars"] = rate
-			}
-			if eurRate, ok := usdRates.Rates["EUR"]; ok && eurRate != 0 {
-				forex["eur_ars"] = usdRates.Rates["ARS"] / eurRate
+				if eurRate := usdRates.Rates["EUR"]; eurRate != 0 {
+					forex["eur_ars"] = rate / eurRate
+				}
 			}
 		}
 
@@ -55,7 +56,8 @@ func (s *Server) forexSnapshot() (map[string]float64, time.Time) {
 					ValueAvg float64 `json:"value_avg"`
 				} `json:"blue"`
 			}
-			if err := json.NewDecoder(resp.Body).Decode(&blueData); err == nil {
+			// An error page decodes to 0, which must not be stored as a rate.
+			if err := httpx.DecodeJSON(resp.Body, httpx.MaxBody, &blueData); err == nil && blueData.Blue.ValueAvg > 0 {
 				forex["usd_ars_blue"] = blueData.Blue.ValueAvg
 			}
 		}

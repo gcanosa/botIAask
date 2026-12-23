@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"log"
 	"net/http"
 	"net/url"
 	"strings"
@@ -48,7 +49,7 @@ func (s *Server) handleWeatherSettings(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 
-		if !s.mutateConfig(w, func(cfg *config.Config) (int, error) {
+		if !s.mutateLive(w, func(cfg *config.Config) (int, error) {
 			cfg.Web.WeatherRefreshMinutes = req.WeatherRefreshMinutes
 			return 0, nil
 		}) {
@@ -139,7 +140,7 @@ func (s *Server) handleLoggerSettings(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 
-		if !s.mutateConfig(w, func(cfg *config.Config) (int, error) {
+		if !s.mutateLive(w, func(cfg *config.Config) (int, error) {
 			cfg.Logger.RotationDays = days
 			return 0, nil
 		}) {
@@ -226,7 +227,7 @@ func (s *Server) handleAISettings(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 
-		if !s.mutateConfig(w, func(cfg *config.Config) (int, error) {
+		if !s.mutateLive(w, func(cfg *config.Config) (int, error) {
 			cfg.AI.LMStudioURL = baseURL
 			cfg.AI.Model = model
 			return 0, nil
@@ -362,9 +363,7 @@ func (s *Server) handleRSSSettings(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 
-		var oldInterval int
-		if !s.mutateConfig(w, func(cfg *config.Config) (int, error) {
-			oldInterval = cfg.RSS.IntervalMinutes
+		if !s.mutateLive(w, func(cfg *config.Config) (int, error) {
 			cfg.RSS.IntervalMinutes = req.IntervalMinutes
 			cfg.RSS.RetentionCount = req.RetentionCount
 			cfg.RSS.FeedURLs = req.FeedURLs
@@ -383,19 +382,11 @@ func (s *Server) handleRSSSettings(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 
-		// Always push the updated config into the fetcher so settings like
-		// URLShortener and AnnounceToIRC take effect immediately.
-		if oldInterval != req.IntervalMinutes {
-			// Interval change requires a full restart to reset the ticker.
-			s.rssFetcher.ApplyConfig(s.getConfig())
-		} else {
-			// Non-structural change: swap config without restarting the loop.
-			s.rssFetcher.SetConfig(s.getConfig())
-		}
-
 		// Prune per source (never the global newest-N: that would wipe other feeds' history and re-announce it).
 		if req.RetentionCount > 0 {
-			s.rssFetcher.GetDB().CleanupPerSource(req.RetentionCount)
+			if err := s.rssFetcher.GetDB().CleanupPerSource(req.RetentionCount); err != nil {
+				log.Printf("[web] RSS retention cleanup: %v", err)
+			}
 		}
 
 		w.WriteHeader(http.StatusOK)
@@ -432,7 +423,7 @@ func (s *Server) handleUploadSettings(w http.ResponseWriter, r *http.Request) {
 			http.Error(w, "max_file_mb must be between 1 and 2048", http.StatusBadRequest)
 			return
 		}
-		if !s.mutateConfig(w, func(cfg *config.Config) (int, error) {
+		if !s.mutateLive(w, func(cfg *config.Config) (int, error) {
 			cfg.Uploads.MaxFileMB = req.MaxFileMB
 			return 0, nil
 		}) {

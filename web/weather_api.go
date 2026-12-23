@@ -70,7 +70,9 @@ func (s *Server) handleWeather(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	ctx, cancel := context.WithTimeout(r.Context(), 20*time.Second)
+	// The result is shared by every visitor, so it must not be cancelled (and the failure replayed
+	// for a minute) because the one who triggered it reloaded the page.
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(r.Context()), 20*time.Second)
 	defer cancel()
 	cl := s.weatherClient
 	if cl == nil {

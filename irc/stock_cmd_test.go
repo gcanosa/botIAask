@@ -70,7 +70,7 @@ func fakeYahoo(t *testing.T, hits *atomic.Int32) {
 		case strings.Contains(r.URL.RawQuery, "down") || strings.HasSuffix(r.URL.Path, "/DOWN"):
 			http.Error(w, "boom", 500)
 		case strings.HasPrefix(r.URL.Path, "/search"):
-			if q := r.URL.Query().Get("q"); strings.Contains(q, "nothing") || q == "zzz" {
+			if q := r.URL.Query().Get("q"); strings.Contains(q, "nothing") || q == "zzz" || q == "fresh" {
 				w.Write([]byte(`{"quotes":[]}`))
 				return
 			}
@@ -82,6 +82,8 @@ func fakeYahoo(t *testing.T, hits *atomic.Int32) {
 				"regularMarketDayHigh":111,"regularMarketDayLow":108,"fiftyTwoWeekHigh":150,"fiftyTwoWeekLow":80,
 				"currentTradingPeriod":{"regular":{"start":1000,"end":2000}}},
 				"indicators":{"quote":[{"close":[100,102,101,105,110],"high":[101,103,102,106,111],"low":[99,101,100,104,108]}]}}]}}`))
+		case strings.HasSuffix(r.URL.Path, "/FRESH"): // listed, no trades yet: a price but no bars
+			w.Write([]byte(`{"chart":{"result":[{"meta":{"symbol":"FRESH","currency":"USD","regularMarketPrice":10}}]}}`))
 		default:
 			http.NotFound(w, r)
 		}
@@ -135,5 +137,7 @@ func TestStockCommand(t *testing.T) {
 	has(last("zzz"), "nothing found for \"zzz\"")  // search hit nothing, literal ticker 404s
 	has(last("nothing at all"), "nothing found")   // not even ticker-shaped
 	has(last("down"), "Yahoo Finance unreachable") // search 500 and literal 500
+	has(last("fresh"), "10.00")                    // caches the 1d chart, which has no bars
+	has(last("fresh 1d"), "nothing found")         // used to index into those missing bars
 	has(last(""), "Usage: !stock <name|ticker>")
 }

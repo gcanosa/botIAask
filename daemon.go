@@ -113,7 +113,7 @@ func StartDaemon(w io.Writer, cfg *config.Config, color bool) error {
 		pid, _ := ReadPIDFile(cfg.Daemon.PIDFile)
 		return fmt.Errorf("bot is already running (PID: %d)", pid)
 	}
-	DeletePIDFile(cfg.Daemon.PIDFile) // stale (or absent) PID file
+	_ = DeletePIDFile(cfg.Daemon.PIDFile) // stale (or absent) PID file
 
 	// Filter out -mode start and -mode restart from child arguments to prevent loops
 	var childArgs []string
@@ -167,7 +167,7 @@ func StopDaemon(w io.Writer, cfg *config.Config, color bool) error {
 
 	// A pid alone is not proof: it may have been reused by an unrelated process since a crash.
 	if !PIDFileInUse(cfg.Daemon.PIDFile) {
-		DeletePIDFile(cfg.Daemon.PIDFile)
+		_ = DeletePIDFile(cfg.Daemon.PIDFile)
 		return fmt.Errorf("bot is not running (stale PID file removed)")
 	}
 
@@ -190,14 +190,14 @@ func StopDaemon(w io.Writer, cfg *config.Config, color bool) error {
 		case <-ticker.C:
 			err := process.Signal(syscall.Signal(0))
 			if err != nil {
-				DeletePIDFile(cfg.Daemon.PIDFile)
+				_ = DeletePIDFile(cfg.Daemon.PIDFile)
 				printStopResult(w, cfg, pid, StopExitedNormal, color)
 				return nil
 			}
 		case <-timeout:
 			// Force kill if still running.
-			process.Signal(syscall.SIGKILL)
-			DeletePIDFile(cfg.Daemon.PIDFile)
+			_ = process.Signal(syscall.SIGKILL)
+			_ = DeletePIDFile(cfg.Daemon.PIDFile)
 			printStopResult(w, cfg, pid, StopForceKilled, color)
 			return nil
 		}

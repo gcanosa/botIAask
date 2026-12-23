@@ -48,7 +48,7 @@ func (s *Server) handleRSSNews(w http.ResponseWriter, r *http.Request) {
 		pageStr := r.URL.Query().Get("page")
 		query := r.URL.Query().Get("q")
 		page := 1
-		fmt.Sscanf(pageStr, "%d", &page)
+		_, _ = fmt.Sscanf(pageStr, "%d", &page)
 		if page < 1 {
 			page = 1
 		}

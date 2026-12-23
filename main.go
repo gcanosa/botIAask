@@ -488,7 +488,7 @@ func runAsDaemon(cfg *config.Config, bot *irc.Bot, aiClient *ai.Client, rssFetch
 	bot.WaitDisconnected(3 * time.Second) // let the QUIT reach the server before the process exits
 
 	// Clean up PID file on exit
-	DeletePIDFile(pidFile)
+	_ = DeletePIDFile(pidFile)
 
 	return nil
 }
