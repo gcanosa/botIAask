@@ -180,13 +180,11 @@ async function fetchServerWeather() {
                 const hasRh = Number.isFinite(rh) && rh >= 0 && rh <= 100;
                 if (hasFeels) {
                     const p = document.createElement('p');
-                    p.className = 'weather-card__hero-extra';
                     p.textContent = `Feels like ${Math.round(Number(c.apparent_c))}°C`;
                     heroExtras.appendChild(p);
                 }
                 if (hasRh) {
                     const p = document.createElement('p');
-                    p.className = 'weather-card__hero-extra weather-card__hero-extra--muted';
                     p.textContent = `Humidity ${Math.round(rh)}%`;
                     heroExtras.appendChild(p);
                 }
@@ -302,10 +300,31 @@ function readGuestTheme() {
     }
 }
 
+let appliedTheme = null;
+
 function applyTheme(theme) {
     const t = normalizeTheme(theme, 'light');
+    if (t === appliedTheme) return; // every status poll lands here
+    appliedTheme = t;
     document.documentElement.setAttribute('data-theme', t);
+    if (typeof Chart !== 'undefined') {
+        Chart.defaults.color = csVar('--chart-tick');
+        Chart.defaults.borderColor = csVar('--chart-grid');
+        Chart.defaults.font.family = getComputedStyle(document.body).fontFamily;
+        Chart.defaults.datasets.bar.maxBarThickness = 26;
+    }
     syncActivityChartColors();
+    if (csState.bound && document.getElementById('panel-chanstats').classList.contains('active')) fetchChanStats();
+    // A chart copies the scale defaults when it is built, so the finance charts are rebuilt.
+    if (cryptoMarketChart) {
+        cryptoMarketChart.destroy();
+        cryptoMarketChart = null;
+        clearForexChartsGrid();
+        if (document.getElementById('panel-finance').classList.contains('active')) {
+            fetchCryptoChart();
+            fetchForexChart();
+        }
+    }
 }
 
 function syncThemeSelectFromState(isAuthenticated, serverTheme) {
@@ -331,13 +350,13 @@ function updateMobileSidebarAria() {
     if (!sidebar) return;
     if (isMobileNavLayout()) {
         const open = sidebar.classList.contains('open');
-        sidebar.setAttribute('aria-hidden', open ? 'false' : 'true');
+        sidebar.inert = !open; // off screen: not focusable, not announced
         if (toggle) {
             toggle.setAttribute('aria-expanded', open ? 'true' : 'false');
             toggle.setAttribute('aria-label', open ? 'Close menu' : 'Open menu');
         }
     } else {
-        sidebar.removeAttribute('aria-hidden');
+        sidebar.inert = false;
         if (toggle) {
             toggle.setAttribute('aria-expanded', 'false');
             toggle.setAttribute('aria-label', 'Open menu');
@@ -360,6 +379,7 @@ function openSidebar() {
 function closeSidebar() {
     const sidebar = document.getElementById('sidebar');
     const backdrop = document.getElementById('sidebar-backdrop');
+    if (isMobileNavLayout() && sidebar?.contains(document.activeElement)) document.getElementById('sidebar-toggle')?.focus();
     sidebar?.classList.remove('open');
     backdrop?.classList.add('hidden');
     backdrop?.setAttribute('aria-hidden', 'true');
@@ -382,6 +402,7 @@ function closeSidebarIfMobile() {
 
 // Routing logic
 function showPanel(panelId) {
+    if (!document.getElementById(`panel-${panelId}`)) panelId = 'dashboard';
     // Update links
     document.querySelectorAll('.nav-link').forEach(link => {
         link.classList.toggle('active', link.getAttribute('href') === `#${panelId}`);
@@ -418,10 +439,7 @@ function showPanel(panelId) {
          fetchHistory(currentTimeframe);
          fetchServerWeather();
     }
-    if (panelId === 'finance') {
-        fetchCryptoChart();
-        fetchForexChart();
-    }
+    if (panelId === 'finance') fetchFinance();
     if (panelId === 'chanstats') initChanStats();
     if (panelId === 'logs') {
         fetchLogCatalog();
@@ -440,6 +458,11 @@ window.addEventListener('hashchange', () => {
     const hash = window.location.hash.substring(1) || 'dashboard';
     showPanel(hash);
 });
+// The link of the panel already shown fires no hashchange: reload that panel instead.
+document.addEventListener('click', (e) => {
+    const a = e.target.closest('a[href^="#"]');
+    if (a && a.hash && a.hash === window.location.hash) showPanel(a.hash.slice(1));
+});
 
 // Initialization
 document.addEventListener('DOMContentLoaded', () => {
@@ -448,11 +471,9 @@ document.addEventListener('DOMContentLoaded', () => {
 
     document.getElementById('pending-approvals-goto-pastes')?.addEventListener('click', () => {
         window.location.hash = 'pastes';
-        showPanel('pastes');
     });
     document.getElementById('pending-approvals-goto-uploads')?.addEventListener('click', () => {
         window.location.hash = 'uploads';
-        showPanel('uploads');
     });
     document.getElementById('irc-autojoin-persist')?.addEventListener('change', ircAutojoinPersistToggled);
     ircAutojoinPersistToggled();
@@ -471,7 +492,6 @@ document.addEventListener('DOMContentLoaded', () => {
     updateMobileSidebarAria();
 
     applyWeatherRefreshPolling(30);
-    fetchStatus();
     let statusIntervalId = null;
     const applyStatusPolling = () => {
         if (statusIntervalId) {
@@ -482,32 +502,29 @@ document.addEventListener('DOMContentLoaded', () => {
         // Throttle in background to avoid idle tabs hammering the server.
         const ms = document.hidden ? 60000 : 5000;
         statusIntervalId = setInterval(fetchStatus, ms);
-        if (!document.hidden) {
-            fetchStatus();
-        }
+        fetchStatus();
     };
     applyStatusPolling();
     document.addEventListener('visibilitychange', applyStatusPolling);
     
-    // Start background tasks
-    fetchFinance();
-    setInterval(fetchFinance, 60000); // 1m finance refresh
-
-    // Poll for pending/approved pastes and news every 5s if admin and on respective panel
+    // Refresh the panel on screen; a hidden tab polls nothing.
+    const panelShown = (id) => !document.hidden && document.getElementById('panel-' + id).classList.contains('active');
     setInterval(() => {
-        if (lastStaffAdmin && document.getElementById('panel-pastes').classList.contains('active')) {
+        if (panelShown('finance')) fetchFinance();
+    }, 60000);
+    setInterval(() => {
+        if (panelShown('news')) fetchNews(newsPage);
+        // not while an urgency <select> is open: the re-render would close it
+        if (panelShown('todos') && !document.activeElement?.closest('#programmer-todos-list')) fetchProgrammerTodos();
+    }, 30000);
+    setInterval(() => {
+        if (lastStaffAdmin && panelShown('pastes')) {
             fetchPendingPastes();
             fetchApprovedPastes(pastePage);
         }
-        if (lastStaffAdmin && document.getElementById('panel-uploads').classList.contains('active')) {
+        if (lastStaffAdmin && panelShown('uploads')) {
             fetchPendingFiles();
             fetchApprovedFiles(filePage);
-        }
-        if (document.getElementById('panel-news').classList.contains('active')) {
-            fetchNews(newsPage);
-        }
-        if (document.getElementById('panel-todos')?.classList.contains('active')) {
-            fetchProgrammerTodos();
         }
     }, 5000);
 
@@ -550,7 +567,6 @@ async function fetchStatus() {
         const data = await res.json();
         const adminChanged = lastIsAdmin !== !!data.is_admin;
         lastIsAdmin = !!data.is_admin;
-        if (adminChanged && document.getElementById('panel-github')?.classList.contains('active')) fetchGitHubRepos();
         lastStaffAdmin = data.staff_admin != null ? !!data.staff_admin : !!data.is_admin;
         updateProgtodoAddButtonVisibility();
         if (data.stats_interval_seconds != null && Number.isFinite(data.stats_interval_seconds) && data.stats_interval_seconds > 0) {
@@ -579,6 +595,13 @@ async function fetchStatus() {
         
         // State updates
         updateAdminView(data.is_admin);
+        if (!data.is_admin && document.querySelector('#admin-nav .nav-link.active')) {
+            window.location.hash = 'dashboard'; // signed out on an admin page
+        } else if (adminChanged) {
+            // the panel was drawn before we knew who is signed in: redraw it with the right columns
+            const active = document.querySelector('.panel.active');
+            if (active) showPanel(active.id.replace('panel-', ''));
+        }
         updateIRCAuthStatus(data.irc_authenticated, data.authenticated_networks, data.total_networks);
         syncThemeSelectFromState(!!data.is_admin, data.ui_theme);
 
@@ -880,7 +903,7 @@ function renderLogChannelList() {
     addGroup('Joined', joined);
     addGroup('Not joined (within retention)', other);
     if (!host.children.length) {
-        host.innerHTML = '<p class="section-subtitle" style="margin:0;">No channels match.</p>';
+        host.innerHTML = '<p class="section-subtitle">No channels match.</p>';
     }
 }
 
@@ -1268,23 +1291,7 @@ function financeEscapeHtml(str) {
         .replace(/'/g, '&#39;');
 }
 
-function cryptoLucideIcon(symbol) {
-    const u = String(symbol || '').toUpperCase();
-    const map = {
-        BTC: 'bitcoin',
-        ETH: 'circle-dollar-sign',
-        USDT: 'circle-dollar-sign',
-        USDC: 'circle-dollar-sign',
-        BNB: 'coins',
-        SOL: 'coins',
-        XRP: 'coins',
-        ADA: 'coins',
-        DOGE: 'coins',
-        DOT: 'coins',
-        AVAX: 'coins',
-    };
-    return map[u] || 'coins';
-}
+const CRYPTO_GLYPHS = { BTC: '₿', ETH: 'Ξ', USDT: '₮', DOGE: 'Ð' };
 
 function forexMeta(key) {
     const meta = {
@@ -1298,16 +1305,6 @@ function forexMeta(key) {
         label: key.replace(/_/g, ' / ').toUpperCase(),
         flags: [],
     };
-}
-
-function refreshLucideFinanceIcons() {
-    try {
-        if (typeof lucide !== 'undefined' && typeof lucide.createIcons === 'function') {
-            lucide.createIcons();
-        }
-    } catch (e) {
-        console.warn('Lucide createIcons failed', e);
-    }
 }
 
 function normalizeForexObject(raw) {
@@ -1365,7 +1362,6 @@ async function fetchFinance() {
             if (cryptoList.length) {
                 cryptoDiv.innerHTML = cryptoList.map((c) => {
                     const up = Number(c.change_24h) >= 0;
-                    const icon = cryptoLucideIcon(c.symbol);
                     const sym = financeEscapeHtml(c.symbol);
                     const name = financeEscapeHtml(c.name || '');
                     const price = Number(c.price);
@@ -1375,7 +1371,7 @@ async function fetchFinance() {
                     return `
                 <div class="finance-row finance-row-crypto">
                     <div class="finance-row-left">
-                        <span class="finance-icon-slot" aria-hidden="true"><i data-lucide="${icon}" class="finance-lucide"></i></span>
+                        <span class="finance-icon-slot" aria-hidden="true">${CRYPTO_GLYPHS[sym.toUpperCase()] || sym.charAt(0).toUpperCase()}</span>
                         <div class="finance-labels">
                             <span class="finance-symbol mono">${sym.toUpperCase()}</span>
                             <span class="finance-name">${name}</span>
@@ -1443,8 +1439,6 @@ async function fetchFinance() {
     } catch (e) {
         console.error('Finance forex render error', e);
     }
-
-    refreshLucideFinanceIcons();
 
     const financePanel = document.getElementById('panel-finance');
     if (financePanel && financePanel.classList.contains('active')) {
@@ -1527,19 +1521,17 @@ async function fetchCryptoChart(range) {
                     interaction: { mode: 'index', intersect: false },
                     scales: {
                         x: {
-                            ticks: { color: '#94a3b8', maxRotation: 45, maxTicksLimit: 10 },
-                            grid: { color: 'rgba(255,255,255,0.05)' },
+                            ticks: { maxRotation: 45, maxTicksLimit: 10 },
                         },
                         y: {
-                            ticks: { color: '#94a3b8', callback: (v) => `${v}%` },
-                            grid: { color: 'rgba(255,255,255,0.05)' },
+                            ticks: { callback: (v) => `${v}%` },
                         },
                     },
                     plugins: {
                         legend: {
                             display: true,
                             position: 'bottom',
-                            labels: { color: '#94a3b8', boxWidth: 10, padding: 8, font: { size: 10 } },
+                            labels: { boxWidth: 10, padding: 8, font: { size: 10 } },
                         },
                         tooltip: {
                             callbacks: {
@@ -1656,24 +1648,20 @@ async function fetchForexChart(range) {
                             min: xMin,
                             max: xMax,
                             ticks: {
-                                color: '#94a3b8',
                                 maxRotation: 45,
                                 maxTicksLimit: 5,
                                 callback(val) {
                                     return formatForexChartLabel(val);
                                 },
                             },
-                            grid: { color: 'rgba(255,255,255,0.05)' },
                         },
                         y: {
                             ticks: {
-                                color: '#94a3b8',
                                 callback: (v) =>
                                     typeof v === 'number'
                                         ? v.toLocaleString(undefined, { maximumFractionDigits: 4 })
                                         : v,
                             },
-                            grid: { color: 'rgba(255,255,255,0.05)' },
                         },
                     },
                     plugins: {
@@ -1707,13 +1695,13 @@ let statsEnabledState = false;
 let statsIntervalSec = 60;
 
 const ACTIVITY_CHART_RANGES = {
-    '1h':  { title: 'Last hour',     unit: 'Hours',  maxTicks: 8,  maxRot: 0,  minRot: 0  },
-    '6h':  { title: 'Last 6 hours',  unit: 'Hours',  maxTicks: 9,  maxRot: 0,  minRot: 0  },
-    '1d':  { title: 'Last 24 hours', unit: 'Hours',  maxTicks: 10, maxRot: 35, minRot: 0  },
-    '5d':  { title: 'Last 5 days',   unit: 'Days',   maxTicks: 10, maxRot: 40, minRot: 0  },
-    '1m':  { title: 'Last month',    unit: 'Days',   maxTicks: 8,  maxRot: 45, minRot: 0  },
-    '6m':  { title: 'Last 6 months', unit: 'Months', maxTicks: 8,  maxRot: 45, minRot: 0  },
-    '1y':  { title: 'Last year',     unit: 'Months', maxTicks: 12, maxRot: 45, minRot: 0  },
+    '1h':  { title: 'Last hour',     maxTicks: 8,  maxRot: 0,  minRot: 0  },
+    '6h':  { title: 'Last 6 hours',  maxTicks: 9,  maxRot: 0,  minRot: 0  },
+    '1d':  { title: 'Last 24 hours', maxTicks: 10, maxRot: 35, minRot: 0  },
+    '5d':  { title: 'Last 5 days',   maxTicks: 10, maxRot: 40, minRot: 0  },
+    '1m':  { title: 'Last month',    maxTicks: 8,  maxRot: 45, minRot: 0  },
+    '6m':  { title: 'Last 6 months', maxTicks: 8,  maxRot: 45, minRot: 0  },
+    '1y':  { title: 'Last year',     maxTicks: 12, maxRot: 45, minRot: 0  },
 };
 
 function syncTimeframeSelectorUI(tf) {
@@ -1725,7 +1713,7 @@ function syncTimeframeSelectorUI(tf) {
     const sub = document.getElementById('activity-chart-subtitle');
     if (sub) {
         const r = ACTIVITY_CHART_RANGES[tf] || ACTIVITY_CHART_RANGES['1h'];
-        sub.textContent = `${r.title} (${r.unit})`;
+        sub.textContent = r.title;
     }
 }
 
@@ -1760,7 +1748,6 @@ function applyActivityChartScales(tf) {
     if (!activityChart) return;
     const st = getComputedStyle(document.documentElement);
     const tick = (st.getPropertyValue('--chart-tick').trim() || '#94a3b8');
-    const subt = (st.getPropertyValue('--text-muted').trim() || 'rgba(148, 163, 184, 0.85)');
 
     const r = ACTIVITY_CHART_RANGES[tf] || ACTIVITY_CHART_RANGES['1h'];
 
@@ -1771,13 +1758,6 @@ function applyActivityChartScales(tf) {
         maxTicksLimit: r.maxTicks,
         maxRotation: r.maxRot,
         minRotation: r.minRot,
-    };
-    activityChart.options.scales.x.title = {
-        display: true,
-        text: `${r.title} (${r.unit})`,
-        color: subt,
-        font: { size: 11, weight: '500' },
-        padding: { top: 0, bottom: 4 },
     };
     activityChart.options.scales.y.beginAtZero = true;
     activityChart.options.scales.y.ticks = {
@@ -1829,6 +1809,7 @@ function updateStatsStatus(enabled, isAdmin) {
 
 async function toggleStats() {
     const res = await fetch('/api/stats/toggle', { method: 'POST' });
+    if (!res.ok) return;
     const data = await res.json();
     updateStatsStatus(data.stats_enabled, true);
 }
@@ -2006,16 +1987,16 @@ async function fetchBookmarks(page) {
         
         if (!data.bookmarks || data.bookmarks.length === 0) {
             const span = lastIsAdmin ? 4 : 3;
-            list.innerHTML = `<tr><td colspan="${span}" style="padding: 2rem; text-align: center; color: var(--text-muted);">No bookmarks found matching your search.</td></tr>`;
+            list.innerHTML = `<tr><td colspan="${span}" class="empty">No bookmarks found matching your search.</td></tr>`;
             return;
         }
 
         list.innerHTML = data.bookmarks.map(b => `
-            <tr style="border-bottom: 1px solid var(--glass-border);">
-                <td style="padding: 1rem; color: var(--primary); font-weight: 700;">${financeEscapeHtml(b.nickname)}</td>
-                <td style="padding: 1rem;">
-                    <div style="display: flex; align-items: center; gap: 0.35rem; flex-wrap: wrap;">
-                        <a href="${safeHref(b.url)}" target="_blank" rel="noopener noreferrer" style="color: var(--text-main); text-decoration: none; border-bottom: 1px dashed var(--glass-border);">
+            <tr>
+                <td class="strong">${financeEscapeHtml(b.nickname)}</td>
+                <td>
+                    <div class="cell-row">
+                        <a href="${safeHref(b.url)}" target="_blank" rel="noopener noreferrer" class="plain-link">
                             ${financeEscapeHtml(b.url.length > 50 ? b.url.substring(0, 47) + '...' : b.url)}
                         </a>
                         <button type="button" onclick="copyBookmarkUrl(decodeURIComponent('${jsq(b.url)}'))" title="Copy URL" class="row-action" aria-label="Copy URL">
@@ -2023,10 +2004,10 @@ async function fetchBookmarks(page) {
                         </button>
                     </div>
                 </td>
-                <td style="padding: 1rem; text-align: right; color: var(--text-muted);">${new Date(b.timestamp).toLocaleDateString()}</td>
+                <td class="ta-r muted nowrap">${new Date(b.timestamp).toLocaleDateString()}</td>
                 ${lastIsAdmin ? `
-                <td style="padding: 1rem; text-align: right;">
-                    <div class="row-action-group" style="justify-content: flex-end;">
+                <td class="ta-r">
+                    <div class="row-action-group">
                         <button type="button" onclick="deleteBookmark(${b.id})" class="row-action row-action--danger" title="Delete" aria-label="Delete bookmark">${rowIcons.trash}</button>
                     </div>
                 </td>` : '<td class="hidden"></td>'}
@@ -2083,7 +2064,7 @@ function publicExpiryCell(p) {
     const iso = p.expires_at || p.ExpiresAt;
     const expired = !!(p.is_expired ?? p.IsExpired);
     if (!days) {
-        return { html: '<span style="color: var(--text-muted);">Never</span>', rowMuted: false };
+        return { html: '<span class="muted">Never</span>', rowMuted: false };
     }
     if (!iso) {
         return { html: '—', rowMuted: expired };
@@ -2093,7 +2074,7 @@ function publicExpiryCell(p) {
     const safe = financeEscapeHtml(label);
     if (expired) {
         return {
-            html: `<span style="color: var(--error); font-weight: 600;">Expired</span><div style="font-size: 0.65rem; color: var(--text-muted); margin-top: 0.2rem;">${safe}</div>`,
+            html: `<span class="text-error strong">Expired</span><div class="cell-sub">${safe}</div>`,
             rowMuted: true,
         };
     }
@@ -2113,16 +2094,16 @@ async function openUploadDetail(ticketId) {
     document.getElementById('upload-detail-modal')?.classList.remove('hidden');
     const body = document.getElementById('upload-detail-body');
     const actions = document.getElementById('upload-detail-actions');
-    body.innerHTML = '<p style="color: var(--text-muted);">Loading…</p>';
+    body.innerHTML = '<p class="muted">Loading…</p>';
     actions.innerHTML = '';
     try {
         const res = await fetch(`/api/uploads/detail?ticketID=${encodeURIComponent(ticketId)}&t=${Date.now()}`);
         if (res.status === 401) {
-            body.innerHTML = '<p style="color: var(--text-muted);">Log in to view full detail.</p>';
+            body.innerHTML = '<p class="muted">Log in to view full detail.</p>';
             return;
         }
         if (!res.ok) {
-            body.innerHTML = '<p style="color: var(--error);">Could not load detail.</p>';
+            body.innerHTML = '<p class="text-error">Could not load detail.</p>';
             return;
         }
         const d = await res.json();
@@ -2133,15 +2114,15 @@ async function openUploadDetail(ticketId) {
         const expDays = Number(d.expires_in_days) || 0;
         let expiryBlock = '';
         if (!expDays) {
-            expiryBlock = `<div style="margin-bottom: 0.35rem;"><span style="color: var(--text-muted);">Expires (public)</span> <span style="color: var(--text-muted);">Never</span></div>`;
+            expiryBlock = `<dt>Expires (public)</dt><dd><span class="muted">Never</span></dd>`;
         } else if (d.expires_at) {
             const expWhen = new Date(d.expires_at).toLocaleString();
             const safeExp = financeEscapeHtml(expWhen);
             if (d.is_expired) {
-                const staffHint = lastStaffAdmin ? ' <span style="color: var(--text-muted); font-size: 0.75rem;">Staff can still open.</span>' : '';
-                expiryBlock = `<div style="margin-bottom: 0.35rem;"><span style="color: var(--text-muted);">Expires (public)</span> <span style="color: var(--error); font-weight: 600;">Expired</span> <span class="mono" style="font-size: 0.8rem;">${safeExp}</span>${staffHint}</div>`;
+                const staffHint = lastStaffAdmin ? ' <span class="muted small">Staff can still open.</span>' : '';
+                expiryBlock = `<dt>Expires (public)</dt><dd><span class="text-error strong">Expired</span> <span class="mono">${safeExp}</span>${staffHint}</dd>`;
             } else {
-                expiryBlock = `<div style="margin-bottom: 0.35rem;"><span style="color: var(--text-muted);">Expires (public)</span> <span class="mono" style="font-size: 0.85rem;">${safeExp}</span></div>`;
+                expiryBlock = `<dt>Expires (public)</dt><dd><span class="mono">${safeExp}</span></dd>`;
             }
         }
         const sz = formatFileSize(d.size_bytes);
@@ -2149,33 +2130,28 @@ async function openUploadDetail(ticketId) {
         const ref = financeEscapeHtml(String(d.public_ref || '—'));
         const pasteKind = !d.is_file ? financeEscapeHtml(pasteKindLabel(d)) : '';
         const statusLine = d.status && d.status !== 'approved'
-            ? `<div style="margin-bottom: 0.5rem; color: var(--accent);">Status: ${financeEscapeHtml(String(d.status))}</div>`
+            ? `<dt>Status</dt><dd>${financeEscapeHtml(String(d.status))}</dd>`
             : '';
-        body.innerHTML = `
+        body.innerHTML = `<dl class="detail-list">
             ${statusLine}
-            <div style="margin-bottom: 0.35rem;"><span style="color: var(--text-muted);">Ticket</span> <span class="mono">${financeEscapeHtml(String(d.ticket_id))}</span></div>
-            <div style="margin-bottom: 0.35rem;"><span style="color: var(--text-muted);">Ref</span> <span class="mono">${ref}</span></div>
-            <div style="margin-bottom: 0.35rem;"><span style="color: var(--text-muted);">Title</span> ${financeEscapeHtml(String(d.title || '—'))}</div>
-            ${!d.is_file ? `<div style="margin-bottom: 0.35rem;"><span style="color: var(--text-muted);">Kind</span> ${pasteKind}</div>` : ''}
-            <div style="margin-bottom: 0.35rem;"><span style="color: var(--text-muted);">File</span> <span class="mono">${fn}</span></div>
-            <div style="margin-bottom: 0.35rem;"><span style="color: var(--text-muted);">Size</span> ${sz}</div>
-            <div style="margin-bottom: 0.35rem;"><span style="color: var(--text-muted);">Nickname</span> ${financeEscapeHtml(String(d.username || '—'))}</div>
-            <div style="margin-bottom: 0.35rem;"><span style="color: var(--text-muted);">Host / IP</span> <span class="mono">${host}</span></div>
-            <div style="margin-bottom: 0.35rem;"><span style="color: var(--text-muted);">Published</span> ${when}</div>
+            <dt>Ticket</dt><dd><span class="mono">${financeEscapeHtml(String(d.ticket_id))}</span></dd>
+            <dt>Ref</dt><dd><span class="mono">${ref}</span></dd>
+            <dt>Title</dt><dd>${financeEscapeHtml(String(d.title || '—'))}</dd>
+            ${!d.is_file ? `<dt>Kind</dt><dd>${pasteKind}</dd>` : ''}
+            <dt>File</dt><dd><span class="mono">${fn}</span></dd>
+            <dt>Size</dt><dd>${sz}</dd>
+            <dt>Nickname</dt><dd>${financeEscapeHtml(String(d.username || '—'))}</dd>
+            <dt>Host / IP</dt><dd><span class="mono">${host}</span></dd>
+            <dt>Published</dt><dd>${when}</dd>
             ${expiryBlock}
-            ${d.is_file ? `<div style="margin-bottom: 0.35rem;"><span style="color: var(--text-muted);">Downloads</span> ${Number(d.download_count) || 0}</div>` : ''}
-            <div style="margin-top: 0.75rem;"><span style="color: var(--text-muted);">MD5</span><br><span class="mono" style="font-size: 0.7rem; word-break: break-all;">${md5}</span></div>
-            <div style="margin-top: 0.5rem;"><span style="color: var(--text-muted);">SHA-256</span><br><span class="mono" style="font-size: 0.7rem; word-break: break-all;">${sha}</span></div>
+            ${d.is_file ? `<dt>Downloads</dt><dd>${Number(d.download_count) || 0}</dd>` : ''}
+            <dt>MD5</dt><dd class="mono hash">${md5}</dd>
+            <dt>SHA-256</dt><dd class="mono hash">${sha}</dd></dl>
             ${d.is_file && d.status === 'approved' ? `
-            <div style="margin-top: 0.85rem; padding-top: 0.85rem; border-top: 1px solid var(--glass-border);">
-                ${lastStaffAdmin ? `<label style="display: flex; align-items: flex-start; gap: 0.55rem; cursor: pointer; color: var(--text-main);">
-                    <input type="checkbox" id="upload-detail-public" style="margin-top: 0.2rem;" ${d.is_public ? 'checked' : ''} onchange="setUploadIsPublic('${ticketId}', this.checked)">
-                    <span style="font-size: 0.8rem; line-height: 1.35;">Public — anyone can download via <span class="mono">/f/…</span> and see this file on the dashboard without logging in. Off = staff-only.</span>
-                </label>` : `<label style="display: flex; align-items: flex-start; gap: 0.55rem; cursor: default; color: var(--text-muted);">
-                    <input type="checkbox" style="margin-top: 0.2rem;" ${d.is_public ? 'checked' : ''} disabled aria-readonly="true">
-                    <span style="font-size: 0.8rem; line-height: 1.35;">${d.is_public ? 'Public file — listed here and downloadable via <span class="mono">/f/…</span> without an account.' : 'Staff-only file.'}</span>
-                </label>`}
-            </div>` : ''}`;
+            ${lastStaffAdmin ? `<label class="check">
+                    <input type="checkbox" id="upload-detail-public" ${d.is_public ? 'checked' : ''} onchange="setUploadIsPublic('${ticketId}', this.checked)">
+                    <span>Public: anyone can download via <span class="mono">/f/…</span> and see this file on the dashboard without logging in. Off = staff-only.</span>
+                </label>` : `<p class="muted small">${d.is_public ? 'Public file, downloadable via <span class="mono">/f/…</span> without an account.' : 'Staff-only file.'}</p>`}` : ''}`;
         let btns = '';
         if (d.is_file && d.download_path) {
             btns += `<a href="${financeEscapeHtml(d.download_path)}" target="_blank" rel="noopener" class="row-action row-action--primary" title="Download" aria-label="Download">${rowIcons.download}</a>`;
@@ -2183,11 +2159,11 @@ async function openUploadDetail(ticketId) {
                 btns += `<button type="button" class="row-action" title="Compress to .tgz" aria-label="Compress to .tgz" onclick="compressUploadFile('${ticketId}')">${rowIcons.archive}</button>`;
             }
         } else if (d.is_file && d.is_expired && !lastStaffAdmin) {
-            btns += `<span class="row-action" style="opacity: 0.45; cursor: default;" title="This file has expired for public access">${rowIcons.download}</span>`;
+            btns += `<span class="row-action is-off" title="This file has expired for public access">${rowIcons.download}</span>`;
         } else if (d.view_path) {
             btns += `<a href="${financeEscapeHtml(d.view_path)}" target="_blank" rel="noopener" class="row-action row-action--primary" title="View" aria-label="View">${rowIcons.view}</a>`;
         } else if (!d.is_file && d.is_expired && !lastStaffAdmin) {
-            btns += `<span class="row-action" style="opacity: 0.45; cursor: default;" title="This paste has expired for public access">${rowIcons.view}</span>`;
+            btns += `<span class="row-action is-off" title="This paste has expired for public access">${rowIcons.view}</span>`;
         }
         if (lastStaffAdmin) {
             btns += `<button type="button" class="row-action row-action--danger" title="Delete" aria-label="Delete" onclick="deletePasteFromDetail('${ticketId}')">${rowIcons.trash}</button>`;
@@ -2195,7 +2171,7 @@ async function openUploadDetail(ticketId) {
         actions.innerHTML = btns;
     } catch (e) {
         console.error(e);
-        body.innerHTML = '<p style="color: var(--error);">Error loading detail.</p>';
+        body.innerHTML = '<p class="text-error">Error loading detail.</p>';
     }
 }
 
@@ -2262,6 +2238,7 @@ let pastePage = 1;
 async function fetchApprovedPastes(page) {
     pastePage = page;
     const res = await fetch(`/api/pastes?page=${page}&t=${Date.now()}`);
+    if (!res.ok) return;
     const data = await res.json();
     document.getElementById('pastes-count').textContent = `${data.total_count} items`;
     document.getElementById('pastes-list').innerHTML = data.pastes.map(p => {
@@ -2273,29 +2250,27 @@ async function fetchApprovedPastes(page) {
         const sz = formatFileSize(p.size_bytes ?? p.SizeBytes);
         const pub = formatApprovedAtSqlNull(p.approved_at || p.ApprovedAt);
         const exp = publicExpiryCell(p);
-        const rowBg = exp.rowMuted ? 'background: rgba(220, 60, 60, 0.07);' : '';
-        const rowFade = exp.rowMuted ? 'opacity: 0.88;' : '';
         return `
-            <tr style="border-bottom: 1px solid var(--glass-border); ${rowBg} ${rowFade}">
-                <td style="padding: 1rem;">
-                    <button type="button" onclick="openUploadDetail('${tid}')" class="btn btn-ghost" style="padding: 0; font-weight: 700; color: var(--accent); cursor: pointer;">${tid}</button>
+            <tr class="${exp.rowMuted ? 'row-expired' : ''}">
+                <td>
+                    <button type="button" onclick="openUploadDetail('${tid}')" class="link-btn mono">${tid}</button>
                 </td>
-                <td style="padding: 1rem;">${kind}</td>
-                <td style="padding: 1rem;">${financeEscapeHtml(String(title))}</td>
-                <td style="padding: 1rem;">${sz}</td>
-                <td style="padding: 1rem; color: var(--primary);">${financeEscapeHtml(String(user))}</td>
-                <td style="padding: 1rem;" class="mono">${host}</td>
-                <td style="padding: 1rem;">${pub}</td>
-                <td style="padding: 1rem;">${exp.html}</td>
-                <td style="padding: 1rem; text-align: right;">
-                    <div class="row-action-group" style="justify-content: flex-end;">
+                <td>${kind}</td>
+                <td>${financeEscapeHtml(String(title))}</td>
+                <td>${sz}</td>
+                <td class="strong">${financeEscapeHtml(String(user))}</td>
+                <td class="mono">${host}</td>
+                <td>${pub}</td>
+                <td>${exp.html}</td>
+                <td class="ta-r">
+                    <div class="row-action-group">
                         <a href="/p/${tid}" target="_blank" rel="noopener" class="row-action row-action--primary" title="View paste" aria-label="View paste">${rowIcons.view}</a>
                         ${lastStaffAdmin ? `<button type="button" class="row-action row-action--danger" title="Delete" aria-label="Delete" onclick="deletePaste('${tid}')">${rowIcons.trash}</button>` : ''}
                     </div>
                 </td>
             </tr>
         `;
-    }).join('');
+    }).join('') || '<tr><td colspan="9" class="empty">No approved pastes yet</td></tr>';
 
     const totalPages = Math.max(0, Number(data.total_pages) || 0);
     const prevBtn = document.getElementById('pastes-prev-page');
@@ -2311,6 +2286,7 @@ function changePastePage(d) {
 
 async function fetchPendingPastes() {
     const res = await fetch(`/api/pastes/pending?t=${Date.now()}`);
+    if (!res.ok) return;
     const data = await res.json();
     document.getElementById('pending-pastes-list').innerHTML = data.map(p => {
         const tid = p.ticket_id || p.TicketID;
@@ -2321,28 +2297,28 @@ async function fetchPendingPastes() {
         const sz = formatFileSize(p.size_bytes ?? p.SizeBytes);
         const sub = formatSubmittedAt(p.created_at || p.CreatedAt);
         return `
-            <tr style="border-bottom: 1px solid var(--glass-border); background: var(--accent-glow);">
-                <td style="padding: 1rem;">
-                    <button type="button" onclick="openUploadDetail('${tid}')" class="btn btn-ghost" style="padding: 0; font-weight: 700; color: var(--accent); cursor: pointer;">${tid}</button>
+            <tr>
+                <td>
+                    <button type="button" onclick="openUploadDetail('${tid}')" class="link-btn mono">${tid}</button>
                 </td>
-                <td style="padding: 1rem;">${kind}</td>
-                <td style="padding: 1rem;">
+                <td>${kind}</td>
+                <td>
                     <div>${financeEscapeHtml(String(title))}</div>
-                    <div style="font-size: 0.65rem; color: var(--text-muted); margin-top: 0.25rem;">Submitted: ${sub}</div>
+                    <div class="cell-sub">Submitted: ${sub}</div>
                 </td>
-                <td style="padding: 1rem;">${sz}</td>
-                <td style="padding: 1rem;">${financeEscapeHtml(String(user))}</td>
-                <td style="padding: 1rem;" class="mono">${host}</td>
-                <td style="padding: 1rem;">${sub}</td>
-                <td style="padding: 1rem; text-align: right;">
-                    <div class="row-action-group" style="justify-content: flex-end;">
+                <td>${sz}</td>
+                <td>${financeEscapeHtml(String(user))}</td>
+                <td class="mono">${host}</td>
+                <td>${sub}</td>
+                <td class="ta-r">
+                    <div class="row-action-group">
                         <button type="button" class="row-action row-action--success" title="Approve" aria-label="Approve" onclick="approvePaste('${tid}')">${rowIcons.check}</button>
                         <button type="button" class="row-action row-action--danger" title="Reject" aria-label="Reject" onclick="rejectPaste('${tid}')">${rowIcons.x}</button>
                     </div>
                 </td>
             </tr>
         `;
-    }).join('') || '<tr><td colspan="8" style="padding: 1rem; text-align: center; color: var(--text-muted);">No pending approvals</td></tr>';
+    }).join('') || '<tr><td colspan="8" class="empty">No pending approvals</td></tr>';
 }
 
 // FILE UPLOADS (!upload)
@@ -2420,36 +2396,34 @@ async function fetchApprovedFiles(page) {
         const pubTick = (p.is_public === true || p.IsPublic === true) ? '✓' : '—';
         const exp = publicExpiryCell(p);
         const expired = !!(p.is_expired ?? p.IsExpired);
-        const rowBg = exp.rowMuted ? 'background: rgba(220, 60, 60, 0.07);' : '';
-        const rowFade = exp.rowMuted ? 'opacity: 0.88;' : '';
         const canDlPublic = lastStaffAdmin || !expired;
         const dlCtrl = canDlPublic
             ? `<a href="/f/${tid}" target="_blank" rel="noopener" class="row-action row-action--primary" title="Download" aria-label="Download">${rowIcons.download}</a>`
-            : `<span class="row-action" style="opacity: 0.4; cursor: default;" title="Expired — not available publicly">${rowIcons.download}</span>`;
+            : `<span class="row-action is-off" title="Expired — not available publicly">${rowIcons.download}</span>`;
         return `
-            <tr style="border-bottom: 1px solid var(--glass-border); ${rowBg} ${rowFade}">
-                <td style="padding: 1rem;">
-                    <button type="button" onclick="openUploadDetail('${tid}')" class="btn btn-ghost" style="padding: 0; font-weight: 700; color: var(--accent); cursor: pointer;">${tid}</button>
+            <tr class="${exp.rowMuted ? 'row-expired' : ''}">
+                <td>
+                    <button type="button" onclick="openUploadDetail('${tid}')" class="link-btn mono">${tid}</button>
                 </td>
-                <td style="padding: 1rem;">
+                <td>
                     <div>${financeEscapeHtml(String(title))}</div>
-                    <div style="font-size: 0.65rem; color: var(--text-muted); margin-top: 0.25rem;">${dl} download(s) · ${financeEscapeHtml(String(fname))}</div>
+                    <div class="cell-sub">${dl} download(s) · ${financeEscapeHtml(String(fname))}</div>
                 </td>
-                <td style="padding: 1rem;">${sz}</td>
-                <td style="padding: 1rem; color: var(--primary);">${financeEscapeHtml(String(user))}</td>
-                <td style="padding: 1rem;" class="mono">${host}</td>
-                <td style="padding: 1rem;">${pub}</td>
-                <td style="padding: 1rem;">${exp.html}</td>
-                <td style="padding: 1rem; text-align: center; color: var(--success);" title="Public = visible without login">${pubTick}</td>
-                <td style="padding: 1rem; text-align: right;">
-                    <div class="row-action-group" style="justify-content: flex-end;">
+                <td>${sz}</td>
+                <td class="strong">${financeEscapeHtml(String(user))}</td>
+                <td class="mono">${host}</td>
+                <td>${pub}</td>
+                <td>${exp.html}</td>
+                <td class="ta-c text-success" title="Public = visible without login">${pubTick}</td>
+                <td class="ta-r">
+                    <div class="row-action-group">
                         ${dlCtrl}
                         ${lastStaffAdmin ? `<button type="button" class="row-action row-action--danger" title="Delete" aria-label="Delete" onclick="deletePaste('${tid}')">${rowIcons.trash}</button>` : ''}
                     </div>
                 </td>
             </tr>
         `;
-    }).join('');
+    }).join('') || '<tr><td colspan="9" class="empty">No approved files yet</td></tr>';
     document.getElementById('files-prev-page').disabled = page <= 1;
     document.getElementById('files-next-page').disabled = page >= data.total_pages;
 }
@@ -2472,27 +2446,27 @@ async function fetchPendingFiles() {
         const host = (p.client_host || p.ClientHost) ? financeEscapeHtml(String(p.client_host || p.ClientHost)) : '—';
         const sub = formatSubmittedAt(p.created_at || p.CreatedAt);
         return `
-            <tr style="border-bottom: 1px solid var(--glass-border); background: var(--accent-glow);">
-                <td style="padding: 1rem;">
-                    <button type="button" onclick="openUploadDetail('${tid}')" class="btn btn-ghost" style="padding: 0; font-weight: 700; color: var(--accent); cursor: pointer;">${tid}</button>
+            <tr>
+                <td>
+                    <button type="button" onclick="openUploadDetail('${tid}')" class="link-btn mono">${tid}</button>
                 </td>
-                <td style="padding: 1rem;">
+                <td>
                     <div>${financeEscapeHtml(String(title))}</div>
-                    <div style="font-size: 0.65rem; color: var(--text-muted); margin-top: 0.25rem;">${financeEscapeHtml(String(fname))}</div>
+                    <div class="cell-sub">${financeEscapeHtml(String(fname))}</div>
                 </td>
-                <td style="padding: 1rem;">${sz}</td>
-                <td style="padding: 1rem;">${financeEscapeHtml(String(user))}</td>
-                <td style="padding: 1rem;" class="mono">${host}</td>
-                <td style="padding: 1rem;">${sub}</td>
-                <td style="padding: 1rem; text-align: right;">
-                    <div class="row-action-group" style="justify-content: flex-end;">
+                <td>${sz}</td>
+                <td>${financeEscapeHtml(String(user))}</td>
+                <td class="mono">${host}</td>
+                <td>${sub}</td>
+                <td class="ta-r">
+                    <div class="row-action-group">
                         <button type="button" class="row-action row-action--success" title="Approve" aria-label="Approve" onclick="approvePaste('${tid}')">${rowIcons.check}</button>
                         <button type="button" class="row-action row-action--danger" title="Reject" aria-label="Reject" onclick="rejectPaste('${tid}')">${rowIcons.x}</button>
                     </div>
                 </td>
             </tr>
         `;
-    }).join('') || '<tr><td colspan="7" style="padding: 1rem; text-align: center; color: var(--text-muted);">No pending file uploads</td></tr>';
+    }).join('') || '<tr><td colspan="7" class="empty">No pending file uploads</td></tr>';
 }
 
 // NEWS
@@ -2514,13 +2488,13 @@ async function fetchNews(page) {
 
         const list = document.getElementById('news-list');
         if (!data.news || data.news.length === 0) {
-            list.innerHTML = '<tr class="news-row news-row--empty"><td colspan="3" class="news-empty" style="padding: 2rem; text-align: center; color: var(--text-muted);">No news found.</td></tr>';
+            list.innerHTML = '<tr class="news-row news-row--empty"><td colspan="3" class="news-empty empty">No news found.</td></tr>';
             return;
         }
 
         list.innerHTML = data.news.map(n => `
-            <tr class="news-row" style="border-bottom: 1px solid var(--glass-border);">
-                <td class="news-td news-td--title" style="padding: 1rem;">
+            <tr class="news-row">
+                <td class="news-td news-td--title">
                     <div class="news-item-head">
                         <div class="news-item-head__main">
                             ${newsSourceBadgeFor(n.Source, n.SourceIcon)}
@@ -2532,12 +2506,12 @@ async function fetchNews(page) {
                         </div>
                     </div>
                 </td>
-                <td class="news-td news-td--date" data-label="Date" style="padding: 1rem; text-align: right; color: var(--text-muted);">
+                <td class="news-td news-td--date ta-r muted nowrap" data-label="Date">
                     ${new Date(n.PubDate).toLocaleDateString()} ${new Date(n.PubDate).toLocaleTimeString([], {hour: '2-digit', minute:'2-digit'})}
                 </td>
                 ${lastIsAdmin ? `
-                <td class="news-td news-td--actions" data-label="Actions" style="padding: 1rem; text-align: right;">
-                    <div class="row-action-group" style="justify-content: flex-end;">
+                <td class="news-td news-td--actions ta-r" data-label="Actions">
+                    <div class="row-action-group">
                         <button type="button" class="row-action row-action--danger" title="Delete" aria-label="Delete news item" onclick="deleteNews(decodeURIComponent('${jsq(n.GUID)}'))">${rowIcons.trash}</button>
                     </div>
                 </td>` : '<td class="news-td news-td--actions hidden"></td>'}
@@ -2780,7 +2754,7 @@ function ircNetworksRender() {
     }
     const adminsSel = document.getElementById('irc-config-admins-network');
     if (adminsSel) {
-        const opts = [`<option value="" ${selectedIRCConfigAdminNetwork === '' ? 'selected' : ''}>(global — all networks)</option>`]
+        const opts = [`<option value="" ${selectedIRCConfigAdminNetwork === '' ? 'selected' : ''}>All networks</option>`]
             .concat(lastIRCNetworks.map((n) => `<option value="${ircAutojoinEsc(n.name)}" ${n.name === selectedIRCConfigAdminNetwork ? 'selected' : ''}>${ircAutojoinEsc(n.name)}</option>`));
         adminsSel.innerHTML = opts.join('');
     }
@@ -2806,7 +2780,7 @@ function ircNetworksRender() {
     const tbody = document.getElementById('irc-networks-list');
     if (!tbody) return;
     if (!lastIRCNetworks.length) {
-        tbody.innerHTML = '<tr><td colspan="7" style="padding: 0.75rem; color: var(--text-muted);">No networks configured.</td></tr>';
+        tbody.innerHTML = '<tr><td colspan="7" class="empty">No networks configured.</td></tr>';
         return;
     }
     tbody.innerHTML = lastIRCNetworks.map((n) => {
@@ -2817,16 +2791,16 @@ function ircNetworksRender() {
         const secure = n.use_ssl ? (n.tls_skip_verify ? ' 🔒⚠' : ' 🔒') : '';
         const secureTitle = n.use_ssl ? (n.tls_skip_verify ? 'Secure connection, certificate not verified' : 'Secure connection') : 'Not encrypted';
         const canRemove = lastIRCNetworks.length > 1;
-        return `<tr style="border-bottom: 1px solid var(--glass-border);">
-            <td style="padding: 0.5rem 0.75rem; font-weight: 700;">${ircAutojoinEsc(n.name)}</td>
-            <td style="padding: 0.5rem 0.75rem; white-space: nowrap;" title="${secureTitle}">${ircAutojoinEsc(n.server)}:${n.port}${secure}</td>
-            <td style="padding: 0.5rem 0.75rem;">${ircAutojoinEsc(n.nickname)}</td>
-            <td style="padding: 0.5rem 0.75rem;" title="${n.sasl_username ? ircAutojoinEsc(n.sasl_username) : ''}">${login}</td>
-            <td style="padding: 0.5rem 0.75rem; color: ${statusColor}; white-space: nowrap;">● ${status}</td>
-            <td style="padding: 0.5rem 0.75rem; text-align: center;">${n.channel_count}</td>
-            <td style="padding: 0.5rem 0.75rem; text-align: right; white-space: nowrap;">
-                <button type="button" class="btn btn-ghost" style="padding: 0.3rem 0.6rem; font-size: 0.75rem; display: inline-flex;" data-netedit="${nameE}">Edit</button>
-                <button type="button" class="btn btn-ghost row-action--danger" style="padding: 0.3rem 0.6rem; font-size: 0.75rem; display: inline-flex;" data-netrm="${nameE}" ${canRemove ? '' : 'disabled title="At least one network is required"'}>Remove</button>
+        return `<tr>
+            <td class="strong">${ircAutojoinEsc(n.name)}</td>
+            <td class="mono nowrap" title="${secureTitle}">${ircAutojoinEsc(n.server)}:${n.port}${secure}</td>
+            <td>${ircAutojoinEsc(n.nickname)}</td>
+            <td title="${n.sasl_username ? ircAutojoinEsc(n.sasl_username) : ''}">${login}</td>
+            <td class="nowrap" style="color: ${statusColor}">● ${status}</td>
+            <td class="ta-c">${n.channel_count}</td>
+            <td class="ta-r nowrap">
+                <button type="button" class="btn btn-ghost btn-sm" data-netedit="${nameE}">Edit</button>
+                <button type="button" class="btn btn-ghost row-action--danger btn-sm" data-netrm="${nameE}" ${canRemove ? '' : 'disabled title="At least one network is required"'}>Remove</button>
             </td>
         </tr>`;
     }).join('');
@@ -3038,7 +3012,7 @@ function ircAutojoinRender() {
     if (!tbody) return;
     const rows = lastIrcAutojoinChannels;
     if (!rows.length) {
-        tbody.innerHTML = '<tr><td colspan="5" style="padding: 0.75rem; color: var(--text-muted);">No channels saved in config yet. Uncheck &quot;Save to config&quot; to join for this session only.</td></tr>';
+        tbody.innerHTML = '<tr><td colspan="5" class="empty">No channels saved in config yet. Uncheck &quot;Save to config&quot; to join for this session only.</td></tr>';
     } else {
         tbody.innerHTML = rows.map((ch) => {
             const name = ch.name;
@@ -3049,22 +3023,22 @@ function ircAutojoinRender() {
             let keyCol = '—';
             if (ch.has_password) {
                 if (revealed && st && st.password != null) {
-                    keyCol = `<code style="user-select: all;">${ircAutojoinEsc(st.password)}</code> <button type="button" class="btn btn-ghost" style="padding: 0.2rem 0.5rem; font-size: 0.75rem;" data-khide="${nameE}">Hide</button>`;
+                    keyCol = `<code class="select-all">${ircAutojoinEsc(st.password)}</code> <button type="button" class="btn btn-ghost btn-sm" data-khide="${nameE}">Hide</button>`;
                 } else {
-                    keyCol = `<span>••••••</span> <button type="button" class="btn btn-ghost" style="padding: 0.2rem 0.5rem; font-size: 0.75rem;" data-kshow="${nameE}">Show</button>`;
+                    keyCol = `<span>••••••</span> <button type="button" class="btn btn-ghost btn-sm" data-kshow="${nameE}">Show</button>`;
                 }
             }
-            return `<tr style="border-bottom: 1px solid var(--glass-border);">
-            <td style="padding: 0.5rem 0.75rem;">${ircAutojoinEsc(name)}</td>
-            <td style="padding: 0.5rem 0.75rem;">${keyCol}</td>
-            <td style="padding: 0.5rem 0.75rem; text-align: center;">
+            return `<tr>
+            <td>${ircAutojoinEsc(name)}</td>
+            <td>${keyCol}</td>
+            <td class="ta-c">
                 <input type="checkbox" class="irc-autojoin-aj" data-aj="${nameE}" ${aj ? 'checked' : ''} title="If off, the bot parts and will not rejoin on startup or rehash until you turn it back on" />
             </td>
-            <td style="padding: 0.5rem 0.75rem; text-align: center;">
+            <td class="ta-c">
                 <input type="checkbox" class="irc-autojoin-ann" data-chan="${nameE}" ${ch.announce_rss ? 'checked' : ''} title="Add/remove this channel in rss.channels" />
             </td>
-            <td style="padding: 0.5rem 0.75rem; text-align: right;">
-                <button type="button" class="btn btn-ghost row-action--danger" style="padding: 0.3rem 0.6rem; font-size: 0.75rem;" data-ircrm="${nameE}">Remove</button>
+            <td class="ta-r">
+                <button type="button" class="btn btn-ghost row-action--danger btn-sm" data-ircrm="${nameE}">Remove</button>
             </td>
         </tr>`;
         }).join('');
@@ -3094,7 +3068,7 @@ function ircAutojoinRender() {
     if (stBody) {
         const srows = lastIrcSessionChannels;
         if (!srows.length) {
-            stBody.innerHTML = '<tr><td colspan="3" style="padding: 0.75rem; color: var(--text-muted);">No session-only joins. Uncheck &quot;Save to config&quot; and use Join / add to join without YAML.</td></tr>';
+            stBody.innerHTML = '<tr><td colspan="3" class="empty">No session-only joins. Uncheck &quot;Save to config&quot; and use Join / add to join without YAML.</td></tr>';
         } else {
             stBody.innerHTML = srows.map((ch) => {
                 const name = ch.name;
@@ -3104,16 +3078,16 @@ function ircAutojoinRender() {
                 let keyCol = '—';
                 if (ch.has_password) {
                     if (revealed && st && st.password != null) {
-                        keyCol = `<code style="user-select: all;">${ircAutojoinEsc(st.password)}</code> <button type="button" class="btn btn-ghost" style="padding: 0.2rem 0.5rem; font-size: 0.75rem;" data-skhide="${nameE}">Hide</button>`;
+                        keyCol = `<code class="select-all">${ircAutojoinEsc(st.password)}</code> <button type="button" class="btn btn-ghost btn-sm" data-skhide="${nameE}">Hide</button>`;
                     } else {
-                        keyCol = `<span>••••••</span> <button type="button" class="btn btn-ghost" style="padding: 0.2rem 0.5rem; font-size: 0.75rem;" data-skshow="${nameE}">Show</button>`;
+                        keyCol = `<span>••••••</span> <button type="button" class="btn btn-ghost btn-sm" data-skshow="${nameE}">Show</button>`;
                     }
                 }
-                return `<tr style="border-bottom: 1px solid var(--glass-border);">
-                <td style="padding: 0.5rem 0.75rem;">${ircAutojoinEsc(name)}</td>
-                <td style="padding: 0.5rem 0.75rem;">${keyCol}</td>
-                <td style="padding: 0.5rem 0.75rem; text-align: right;">
-                    <button type="button" class="btn btn-ghost row-action--danger" style="padding: 0.3rem 0.6rem; font-size: 0.75rem;" data-ircrmp="${nameE}">Part &amp; forget</button>
+                return `<tr>
+                <td>${ircAutojoinEsc(name)}</td>
+                <td>${keyCol}</td>
+                <td class="ta-r">
+                    <button type="button" class="btn btn-ghost row-action--danger btn-sm" data-ircrmp="${nameE}">Part &amp; forget</button>
                 </td>
             </tr>`;
             }).join('');
@@ -3310,6 +3284,7 @@ async function ircAutojoinAdd() {
 
 async function fetchUsers() {
     const res = await fetch('/api/users');
+    if (!res.ok) return;
     const users = await res.json();
     const fmtLogin = (u) => {
         if (!u.last_login) return '—';
@@ -3321,13 +3296,13 @@ async function fetchUsers() {
         }
     };
     document.getElementById('users-list').innerHTML = users.map(u => `
-        <tr style="border-bottom: 1px solid var(--glass-border);">
-            <td style="padding: 1rem;">${u.id}</td>
-            <td style="padding: 1rem;" class="font-bold">${financeEscapeHtml(u.username)}</td>
-            <td style="padding: 1rem;"><span class="badge badge-admin">${financeEscapeHtml(u.role)}</span></td>
-            <td style="padding: 1rem; color: var(--text-muted); font-size: 0.8rem;">${fmtLogin(u)}</td>
-            <td style="padding: 1rem; text-align: right;">
-                <div class="row-action-group" style="justify-content: flex-end;">
+        <tr>
+            <td>${u.id}</td>
+            <td>${financeEscapeHtml(u.username)}</td>
+            <td><span class="badge badge-admin">${financeEscapeHtml(u.role)}</span></td>
+            <td class="muted">${fmtLogin(u)}</td>
+            <td class="ta-r">
+                <div class="row-action-group">
                     <button type="button" class="row-action row-action--danger" title="Delete user" aria-label="Delete user" onclick="deleteUser(${u.id})">${rowIcons.trash}</button>
                 </div>
             </td>
@@ -3360,12 +3335,12 @@ async function fetchIRCConfigAdmins() {
         window._ircConfigAdminMasks = masks.slice();
         const esc = (s) => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/"/g, '&quot;');
         tbody.innerHTML = masks.length ? masks.map((h, i) =>
-            `<tr style="border-bottom: 1px solid var(--glass-border);">
-                <td style="padding: 0.65rem 0.75rem;" class="mono">${esc(h)}</td>
-                <td style="padding: 0.65rem 0.75rem; text-align: right;">
-                    <button type="button" class="btn btn-ghost" style="padding: 0.35rem 0.65rem;" onclick="removeIRCConfigAdmin(${i})">Remove</button>
+            `<tr>
+                <td class="mono">${esc(h)}</td>
+                <td class="ta-r">
+                    <button type="button" class="btn btn-ghost btn-sm row-action--danger" onclick="removeIRCConfigAdmin(${i})">Remove</button>
                 </td>
-            </tr>`).join('') : `<tr><td colspan="2" style="padding: 0.75rem; color: var(--text-muted);">No hostmasks in config.</td></tr>`;
+            </tr>`).join('') : `<tr><td colspan="2" class="empty">No hostmasks in config.</td></tr>`;
         ircConfigAdminsSetStatus('');
     } catch (e) {
         ircConfigAdminsSetStatus(String(e), true);
@@ -3450,15 +3425,15 @@ async function fetchIRCAccess() {
         window._ircAccessEntries = entries;
         const esc = financeEscapeHtml;
         tbody.innerHTML = entries.length ? entries.map((e, i) =>
-            `<tr style="border-bottom: 1px solid var(--glass-border);">
-                <td style="padding: 0.65rem 0.75rem;">${esc(e.channel)}</td>
-                <td style="padding: 0.65rem 0.75rem;">${esc(e.mask)}</td>
-                <td style="padding: 0.65rem 0.75rem;">${esc(ircAccessLevelLabel[e.level] || e.level)}</td>
-                <td style="padding: 0.65rem 0.75rem; color: var(--text-muted);">${esc(e.reason || '')}</td>
-                <td style="padding: 0.65rem 0.75rem; text-align: right;">
-                    <button type="button" class="btn btn-ghost" style="padding: 0.35rem 0.65rem;" onclick="removeIRCAccess(${i})">Remove</button>
+            `<tr>
+                <td>${esc(e.channel)}</td>
+                <td>${esc(e.mask)}</td>
+                <td>${esc(ircAccessLevelLabel[e.level] || e.level)}</td>
+                <td class="muted">${esc(e.reason || '')}</td>
+                <td class="ta-r">
+                    <button type="button" class="btn btn-ghost btn-sm row-action--danger" onclick="removeIRCAccess(${i})">Remove</button>
                 </td>
-            </tr>`).join('') : `<tr><td colspan="5" style="padding: 0.75rem; color: var(--text-muted);">No access entries on this network.</td></tr>`;
+            </tr>`).join('') : `<tr><td colspan="5" class="empty">No access entries on this network.</td></tr>`;
         ircAccessSetStatus('');
     } catch (e) {
         ircAccessSetStatus(String(e), true);
@@ -3524,7 +3499,7 @@ function renderIRCYouTube(data) {
     window._ircYouTubeRows = rows;
     const esc = financeEscapeHtml;
     box.innerHTML = rows.map((c, i) =>
-        `<label style="display: flex; gap: 0.5rem; align-items: center; cursor: pointer;">
+        `<label class="check">
             <input type="checkbox" ${on(c) ? 'checked' : ''} onchange="toggleIRCYouTube(${i}, this.checked)">
             ${c === '*' ? '<strong>All channels on this network</strong>' : esc(c)}
         </label>`).join('');
@@ -3613,15 +3588,15 @@ function renderIRCGuard(data, force) {
     const rows = (data.known || []).slice();
     guards.forEach((g) => { if (!rows.some((r) => r.toLowerCase() === g.channel.toLowerCase())) rows.push(g.channel); });
     const esc = financeEscapeHtml;
-    const html = !rows.length ? '<tr><td colspan="6" style="padding: 0.75rem; color: var(--text-muted);">No channels configured on this network.</td></tr>' : rows.map((c, i) => {
+    const html = !rows.length ? '<tr><td colspan="6" class="empty">No channels configured on this network.</td></tr>' : rows.map((c, i) => {
         const g = find(c);
-        return `<tr style="border-top: 1px solid var(--glass-border);">
-            <td style="padding: 0.5rem 0.75rem;">${esc(c)}</td>
-            <td style="padding: 0.5rem 0.75rem;"><input type="checkbox" id="irc-guard-on-${i}" ${g ? 'checked' : ''} onchange="saveIRCGuard()" aria-label="Guard ${esc(c)}"></td>
-            <td style="padding: 0.5rem 0.75rem;"><input type="number" id="irc-guard-joins-${i}" min="1" max="${max}" value="${g ? g.joins : def}" class="btn btn-ghost" style="width: 5.5rem; padding: 0.4rem 0.5rem; text-align: left; cursor: text; margin: 0;" onchange="if (document.getElementById('irc-guard-on-${i}').checked) saveIRCGuard()" aria-label="Joins per interval for ${esc(c)}"></td>
-            <td style="padding: 0.5rem 0.75rem;"><input type="number" id="irc-guard-every-${i}" min="${data.min_interval || 5}" max="${data.max_interval || 600}" value="${g && g.interval ? g.interval : defEvery}" class="btn btn-ghost" style="width: 5.5rem; padding: 0.4rem 0.5rem; text-align: left; cursor: text; margin: 0;" onchange="if (document.getElementById('irc-guard-on-${i}').checked) saveIRCGuard()" aria-label="Check interval in seconds for ${esc(c)}"></td>
-            <td style="padding: 0.5rem 0.75rem;"><input type="number" id="irc-guard-min-${i}" min="0" value="${g && g.min_limit ? g.min_limit : ''}" placeholder="${defMin}" class="btn btn-ghost" style="width: 5.5rem; padding: 0.4rem 0.5rem; text-align: left; cursor: text; margin: 0;" onchange="if (document.getElementById('irc-guard-on-${i}').checked) saveIRCGuard()" aria-label="Minimum +l for ${esc(c)} (empty = network default)"></td>
-            <td style="padding: 0.5rem 0.75rem;"><input type="checkbox" id="irc-guard-mod-${i}" ${g && g.moderate ? 'checked' : ''} onchange="if (document.getElementById('irc-guard-on-${i}').checked) saveIRCGuard()" aria-label="Moderate ${esc(c)}"></td>
+        return `<tr>
+            <td>${esc(c)}</td>
+            <td><input type="checkbox" id="irc-guard-on-${i}" ${g ? 'checked' : ''} onchange="saveIRCGuard()" aria-label="Guard ${esc(c)}"></td>
+            <td><input type="number" id="irc-guard-joins-${i}" min="1" max="${max}" value="${g ? g.joins : def}" class="input input--num" onchange="if (document.getElementById('irc-guard-on-${i}').checked) saveIRCGuard()" aria-label="Joins per interval for ${esc(c)}"></td>
+            <td><input type="number" id="irc-guard-every-${i}" min="${data.min_interval || 5}" max="${data.max_interval || 600}" value="${g && g.interval ? g.interval : defEvery}" class="input input--num" onchange="if (document.getElementById('irc-guard-on-${i}').checked) saveIRCGuard()" aria-label="Check interval in seconds for ${esc(c)}"></td>
+            <td><input type="number" id="irc-guard-min-${i}" min="0" value="${g && g.min_limit ? g.min_limit : ''}" placeholder="${defMin}" class="input input--num" onchange="if (document.getElementById('irc-guard-on-${i}').checked) saveIRCGuard()" aria-label="Minimum +l for ${esc(c)} (empty = network default)"></td>
+            <td><input type="checkbox" id="irc-guard-mod-${i}" ${g && g.moderate ? 'checked' : ''} onchange="if (document.getElementById('irc-guard-on-${i}').checked) saveIRCGuard()" aria-label="Moderate ${esc(c)}"></td>
         </tr>`;
     }).join('');
     if (!setHTMLKeepEdits(tbody, html, force)) return;
@@ -3687,10 +3662,10 @@ function updateAdminsUI(ircNicks, webNames) {
     if (!globalList) return;
     const esc = (s) => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/"/g, '&quot;');
     const ircBadges = (ircNicks || []).map(nick =>
-        `<span class="badge badge-admin-irc mono" style="font-size: 0.65rem;" title="IRC admin session">${esc(nick)} <span class="admin-src-label">IRC</span></span>`
+        `<span class="badge badge-admin-irc mono" title="IRC admin session">${esc(nick)} <span class="admin-src-label">IRC</span></span>`
     );
     const webBadges = (webNames || []).map(name =>
-        `<span class="badge badge-admin-web mono" style="font-size: 0.65rem;" title="Web dashboard session">${esc(name)} <span class="admin-src-label">WEB</span></span>`
+        `<span class="badge badge-admin-web mono" title="Web dashboard session">${esc(name)} <span class="admin-src-label">WEB</span></span>`
     );
     globalList.innerHTML = [...ircBadges, ...webBadges].join('');
 }
@@ -4000,7 +3975,7 @@ function renderProgrammerTodoRows(items, staff) {
     if (!tbody) return;
     if (items.length === 0) {
         const c = staff ? 6 : 5;
-        tbody.innerHTML = `<tr><td colspan="${c}" style="padding:1rem;color:var(--text-muted);">No entries yet.</td></tr>`;
+        tbody.innerHTML = `<tr><td colspan="${c}" class="empty">No entries yet.</td></tr>`;
         return;
     }
     tbody.innerHTML = items.map((it) => {
@@ -4017,18 +3992,18 @@ function renderProgrammerTodoRows(items, staff) {
         let actions = '';
         if (staff) {
             const reviewActions = isPending
-                ? `<button type="button" class="btn btn-ghost" style="padding:0.2rem 0.45rem;font-size:0.7rem" onclick="onProgrammerTodoReview('${safeId}','approved')">Approve</button>
-                    <button type="button" class="btn btn-ghost" style="padding:0.2rem 0.45rem;font-size:0.7rem" onclick="onProgrammerTodoReview('${safeId}','rejected')">Reject</button>`
-                : `<span class="mono" style="font-size:0.68rem;color:var(--text-muted);white-space:nowrap" title="Review is final">${rev === 'approved' ? 'Locked · approved' : 'Locked · rejected'}</span>`;
-            actions = `<td style="text-align:right;white-space:normal;max-width:14rem;">
-                <div style="display:flex;flex-wrap:wrap;gap:0.35rem;justify-content:flex-end;align-items:center;">
-                    <select class="btn btn-ghost" style="padding:0.2rem 0.35rem;font-size:0.7rem;max-width:5rem" data-progtodo-id="${financeEscapeHtml(id)}" onchange="onProgrammerTodoImportance(this)">
+                ? `<button type="button" class="btn btn-ghost btn-sm" onclick="onProgrammerTodoReview('${safeId}','approved')">Approve</button>
+                    <button type="button" class="btn btn-ghost btn-sm" onclick="onProgrammerTodoReview('${safeId}','rejected')">Reject</button>`
+                : `<span class="mono muted small nowrap" title="Review is final">${rev === 'approved' ? 'Locked · approved' : 'Locked · rejected'}</span>`;
+            actions = `<td class="ta-r">
+                <div class="row-action-group">
+                    <select class="input input--sm" aria-label="Urgency" data-progtodo-id="${financeEscapeHtml(id)}" onchange="onProgrammerTodoImportance(this)">
                         <option value="low" ${imp === 'low' ? 'selected' : ''}>low</option>
                         <option value="medium" ${imp === 'medium' ? 'selected' : ''}>med</option>
                         <option value="high" ${imp === 'high' ? 'selected' : ''}>high</option>
                     </select>
                     ${reviewActions}
-                    <button type="button" class="btn btn-ghost row-action--danger" style="padding:0.2rem" title="Delete" onclick="deleteProgrammerTodo('${safeId}')">${rowIcons.trash}</button>
+                    <button type="button" class="row-action row-action--danger" title="Delete" aria-label="Delete" onclick="deleteProgrammerTodo('${safeId}')">${rowIcons.trash}</button>
                 </div>
             </td>`;
         }
@@ -4036,7 +4011,7 @@ function renderProgrammerTodoRows(items, staff) {
             <td class="mono">${financeEscapeHtml(id)}</td>
             <td class="${bodyClass}">${financeEscapeHtml(it.body || '')}</td>
             <td class="mono progtodo-col-nick">${financeEscapeHtml(it.author_nick || '')}</td>
-            <td class="mono" style="font-size:0.8rem;">${financeEscapeHtml(formatTodoDate(it.created_at))}</td>
+            <td class="mono nowrap">${financeEscapeHtml(formatTodoDate(it.created_at))}</td>
             <td>${info}</td>
             ${actions}
         </tr>`;
@@ -4498,7 +4473,7 @@ function renderRssFeedStatusList(rows) {
     const ul = document.getElementById('rss-feed-status-list');
     if (!ul) return;
     if (!Array.isArray(rows) || rows.length === 0) {
-        ul.innerHTML = '<li class="rss-feed-status-empty" style="color: var(--text-muted);">No feeds configured.</li>';
+        ul.innerHTML = '<li class="rss-feed-status-empty muted">No feeds configured.</li>';
         return;
     }
     ul.innerHTML = rows.map((row) => {
@@ -4638,42 +4613,21 @@ function renderChangelog(commits) {
     if (!listEl) return;
 
     if (!commits || commits.length === 0) {
-        listEl.innerHTML = '<p style="text-align: center; color: var(--text-muted);">No commits found</p>';
+        listEl.innerHTML = '<p class="empty">No commits found</p>';
         listEl.classList.remove('hidden');
         return;
     }
 
     listEl.innerHTML = commits.map((commit) => {
-        const timestamp = new Date(commit.timestamp);
-        const timeStr = timestamp.toLocaleString();
         const shortId = commit.shortId || commit.id.substring(0, 7);
-
         return `
-            <div style="
-                padding: 1rem;
-                border: 1px solid var(--glass-border);
-                border-radius: 8px;
-                transition: all 0.2s ease;
-                background: rgba(0,0,0,0.02);
-            " onmouseover="this.style.borderColor='var(--primary)';this.style.background='rgba(2,132,199,0.06)'" onmouseout="this.style.borderColor='var(--glass-border)';this.style.background='rgba(0,0,0,0.02)'">
-                <div style="display: flex; align-items: flex-start; gap: 1rem; margin-bottom: 0.75rem;">
-                    <div style="flex: 1; min-width: 0;">
-                        <div style="display: flex; align-items: center; gap: 0.5rem; margin-bottom: 0.5rem; flex-wrap: wrap;">
-                            <code style="
-                                background: var(--surface-ghost);
-                                padding: 0.25rem 0.5rem;
-                                border-radius: 4px;
-                                font-size: 0.75rem;
-                                color: var(--primary);
-                            ">${financeEscapeHtml(shortId)}</code>
-                            <span style="font-size: 0.75rem; color: var(--text-muted);">${financeEscapeHtml(timeStr)}</span>
-                        </div>
-                        <h4 style="margin: 0.5rem 0 0; font-size: 0.95rem; font-weight: 500; word-break: break-word; line-height: 1.4;">${financeEscapeHtml(commit.message)}</h4>
-                        <p style="margin: 0.5rem 0 0; font-size: 0.8rem; color: var(--text-muted);">by ${financeEscapeHtml(commit.author)}</p>
-                    </div>
+            <div class="changelog-row">
+                <code class="mono">${financeEscapeHtml(shortId)}</code>
+                <div>
+                    <p class="changelog-row__msg">${financeEscapeHtml(commit.message)}</p>
+                    <p class="cell-sub">${financeEscapeHtml(commit.author)} · ${financeEscapeHtml(new Date(commit.timestamp).toLocaleString())}</p>
                 </div>
-            </div>
-        `;
+            </div>`;
     }).join('');
 
     listEl.classList.remove('hidden');
@@ -4835,7 +4789,7 @@ function renderGitHubRepoList(repos, publicView) {
     if (!tbody) return;
     document.querySelectorAll('.gh-admin-col').forEach((el) => el.classList.toggle('hidden', !!publicView));
     if (!repos.length) {
-        tbody.innerHTML = '<tr><td colspan="6" style="padding: 1rem; color: var(--text-muted);">No repos tracked yet.</td></tr>';
+        tbody.innerHTML = '<tr><td colspan="6" class="empty">No repos tracked yet.</td></tr>';
         return;
     }
     if (publicView) {
@@ -4843,11 +4797,11 @@ function renderGitHubRepoList(repos, publicView) {
             const fullName = `${r.owner}/${r.repo}`;
             const events = (r.event_types && r.event_types.length) ? r.event_types.join(', ') : 'all';
             return `<tr>
-                <td style="padding: 1rem;">
-                    <a href="${safeHref('https://github.com/' + encodeURI(fullName))}" target="_blank" rel="noopener noreferrer" style="font-weight: 600; color: inherit;">${githubEsc(fullName)}</a>
-                    ${r.description ? `<div style="font-size: 0.75rem; color: var(--text-muted);">${githubEsc(r.description)}</div>` : ''}
+                <td>
+                    <a href="${safeHref('https://github.com/' + encodeURI(fullName))}" target="_blank" rel="noopener noreferrer" class="plain-link strong">${githubEsc(fullName)}</a>
+                    ${r.description ? `<div class="cell-sub">${githubEsc(r.description)}</div>` : ''}
                 </td>
-                <td style="padding: 1rem; font-size: 0.8rem;">${githubEsc(events)}</td>
+                <td>${githubEsc(events)}</td>
             </tr>`;
         }).join('');
         return;
@@ -4856,25 +4810,25 @@ function renderGitHubRepoList(repos, publicView) {
     tbody.innerHTML = repos.map((r) => {
         const fullName = `${r.owner}/${r.repo}`;
         const statusLed = r.webhook
-            ? '<span class="mono" title="events arrive by webhook, not polling" style="font-size: 0.7rem;">hook</span>'
+            ? '<span class="mono small" title="events arrive by webhook, not polling">hook</span>'
             : r.ok
-            ? '<span title="ok" style="color: var(--success);">●</span>'
-            : `<span title="${githubEsc(r.error || 'not yet polled')}" style="color: var(--error);">●</span>`;
+            ? '<span title="ok" class="text-success">●</span>'
+            : `<span title="${githubEsc(r.error || 'not yet polled')}" class="text-error">●</span>`;
         const events = (r.event_types && r.event_types.length) ? r.event_types.join(', ') : 'all';
         const actions = isAdmin ? `
-            <button class="btn btn-ghost" style="padding: 0.3rem 0.6rem; font-size: 0.75rem;" onclick="editGitHubRepoPrompt('${githubEsc(r.owner)}','${githubEsc(r.repo)}')">Edit</button>
-            <button class="btn btn-ghost" style="padding: 0.3rem 0.6rem; font-size: 0.75rem; color: var(--error);" onclick="deleteGitHubRepo('${githubEsc(r.owner)}','${githubEsc(r.repo)}')">Remove</button>
+            <button class="btn btn-ghost btn-sm" onclick="editGitHubRepoPrompt('${githubEsc(r.owner)}','${githubEsc(r.repo)}')">Edit</button>
+            <button class="btn btn-ghost btn-sm row-action--danger" onclick="deleteGitHubRepo('${githubEsc(r.owner)}','${githubEsc(r.repo)}')">Remove</button>
         ` : '';
         return `<tr>
-            <td style="padding: 1rem;">
-                <div style="font-weight: 600;">${githubEsc(fullName)}</div>
-                ${r.cached_description ? `<div style="font-size: 0.75rem; color: var(--text-muted);">${githubEsc(r.cached_description)}</div>` : ''}
+            <td>
+                <div class="strong">${githubEsc(fullName)}</div>
+                ${r.cached_description ? `<div class="cell-sub">${githubEsc(r.cached_description)}</div>` : ''}
             </td>
-            <td style="padding: 1rem; font-size: 0.8rem;">${githubEsc((r.channels || []).join(', ') || '—')}</td>
-            <td style="padding: 1rem; font-size: 0.8rem;">${githubEsc(events)}</td>
-            <td style="padding: 1rem;">${statusLed}</td>
-            <td style="padding: 1rem; font-size: 0.8rem;">${r.has_token ? 'private (PAT set)' : 'public'}</td>
-            <td id="github-admin-header" style="padding: 1rem; text-align: right; white-space: nowrap;" class="${isAdmin ? '' : 'hidden'}">${actions}</td>
+            <td>${githubEsc((r.channels || []).join(', ') || '—')}</td>
+            <td>${githubEsc(events)}</td>
+            <td>${statusLed}</td>
+            <td>${r.has_token ? 'private (PAT set)' : 'public'}</td>
+            <td class="${isAdmin ? '' : 'hidden'} ta-r nowrap">${actions}</td>
         </tr>`;
     }).join('');
 }
@@ -5302,10 +5256,10 @@ async function toggleReddit() {
 function redditChannelBoxes(selected, sub) {
     const all = [...redditTargets];
     (selected || []).forEach((c) => { if (!all.some((t) => t.toLowerCase() === c.toLowerCase())) all.push(c); });
-    if (!all.length) return '<span style="color: var(--text-muted); font-size: 0.8rem;">No channels configured.</span>';
+    if (!all.length) return '<span class="muted small">No channels configured.</span>';
     const on = new Set((selected || []).map((c) => c.toLowerCase()));
     const handler = sub == null ? '' : ` onchange="saveRedditChannels('${jsq(sub)}', this)"`;
-    return all.map((c) => `<label style="margin-right: 0.9rem; cursor: pointer; white-space: nowrap; font-size: 0.8rem;"><input type="checkbox" value="${financeEscapeHtml(c)}"${on.has(c.toLowerCase()) ? ' checked' : ''}${handler} style="width: auto;"> ${financeEscapeHtml(c)}</label>`).join(' ');
+    return all.map((c) => `<label class="check check--inline"><input type="checkbox" value="${financeEscapeHtml(c)}"${on.has(c.toLowerCase()) ? ' checked' : ''}${handler}> ${financeEscapeHtml(c)}</label>`).join(' ');
 }
 
 function redditChecked(container) {
@@ -5329,7 +5283,7 @@ async function fetchReddit() {
 function renderRedditSubs(subs, status) {
     const tbody = document.getElementById('reddit-sub-list');
     if (!subs.length) {
-        tbody.innerHTML = '<tr><td colspan="5" style="padding: 1rem; color: var(--text-muted);">No subreddits followed yet.</td></tr>';
+        tbody.innerHTML = '<tr><td colspan="5" class="empty">No subreddits followed yet.</td></tr>';
         return;
     }
     const st = {};
@@ -5337,14 +5291,14 @@ function renderRedditSubs(subs, status) {
     tbody.innerHTML = subs.map((r) => {
         const s = st[r.name.toLowerCase()] || {};
         const led = s.ok
-            ? `<span title="${financeEscapeHtml(s.last_polled_at ? 'polled ' + new Date(s.last_polled_at).toLocaleString() : 'ok')}" style="color: var(--success);">●</span>`
-            : `<span title="${financeEscapeHtml(s.error || 'not yet polled')}" style="color: var(--error);">●</span> <span style="font-size: 0.7rem; color: var(--text-muted);">${financeEscapeHtml(s.error || 'not yet polled')}</span>`;
+            ? `<span title="${financeEscapeHtml(s.last_polled_at ? 'polled ' + new Date(s.last_polled_at).toLocaleString() : 'ok')}" class="text-success">●</span>`
+            : `<span title="${financeEscapeHtml(s.error || 'not yet polled')}" class="text-error">●</span> <span class="muted small">${financeEscapeHtml(s.error || 'not yet polled')}</span>`;
         return `<tr>
-            <td style="padding: 1rem;"><a href="${safeHref('https://www.reddit.com/r/' + encodeURIComponent(r.name) + '/new/')}" target="_blank" rel="noopener noreferrer" style="font-weight: 600; color: inherit;">r/${financeEscapeHtml(r.name)}</a></td>
-            <td style="padding: 1rem;">${redditChannelBoxes(r.channels, r.name)}</td>
-            <td style="padding: 1rem;"><input type="checkbox" aria-label="Allow NSFW"${r.nsfw ? ' checked' : ''} onchange="saveRedditNSFW('${jsq(r.name)}', this)" style="width: auto;"></td>
-            <td style="padding: 1rem;">${led}</td>
-            <td style="padding: 1rem; text-align: right;"><button class="btn btn-ghost" style="padding: 0.3rem 0.6rem; font-size: 0.75rem; color: var(--error);" onclick="deleteRedditSub('${jsq(r.name)}')">Remove</button></td>
+            <td><a href="${safeHref('https://www.reddit.com/r/' + encodeURIComponent(r.name) + '/new/')}" target="_blank" rel="noopener noreferrer" class="plain-link strong">r/${financeEscapeHtml(r.name)}</a></td>
+            <td>${redditChannelBoxes(r.channels, r.name)}</td>
+            <td><input type="checkbox" aria-label="Allow NSFW"${r.nsfw ? ' checked' : ''} onchange="saveRedditNSFW('${jsq(r.name)}', this)"></td>
+            <td>${led}</td>
+            <td class="ta-r"><button class="btn btn-ghost btn-sm row-action--danger" onclick="deleteRedditSub('${jsq(r.name)}')">Remove</button></td>
         </tr>`;
     }).join('');
 }

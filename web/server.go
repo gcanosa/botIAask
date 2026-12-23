@@ -1,6 +1,8 @@
 package web
 
 import (
+	"bytes"
+	"compress/gzip"
 	"context"
 	"crypto/rand"
 	"crypto/sha256"
@@ -12,8 +14,11 @@ import (
 	"html/template"
 	"io/fs"
 	"log"
+	"net"
 	"net/http"
+	"net/url"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -109,10 +114,8 @@ func (s *Server) SetConfig(cfg *config.Config) {
 	s.catalogMu.Unlock()
 }
 
-// ownConfig returns a private copy of cfg for the web server. Handlers mutate s.cfg in
-// place and then trigger a rehash; if s.cfg were the pointer the bot is running on, the
-// rehash diff would compare the already-edited config with itself and miss every change
-// (e.g. an edited IRC server/port never reconnected). Falls back to cfg if cloning fails.
+// ownConfig returns a private copy of cfg for the web server: the bot edits its own copy in place
+// (!join, !news on|off) while handlers read ours. Falls back to cfg if cloning fails.
 func ownConfig(cfg *config.Config) *config.Config {
 	if c, err := config.CloneConfig(cfg); err == nil {
 		return c
@@ -299,6 +302,13 @@ func (s *Server) Start() error {
 	}
 	cfg := s.getConfig()
 	addr := fmt.Sprintf("%s:%d", cfg.Web.Host, cfg.Web.Port)
+	// Bind here, not in the goroutine: a busy port must be reported to the caller and leave
+	// s.httpSvr unset, or every later Start would be a no-op on a server that never listened.
+	ln, err := net.Listen("tcp", addr)
+	if err != nil {
+		s.httpSvrMu.Unlock()
+		return err
+	}
 	mux := s.newServeMux()
 	// No WriteTimeout: /api/logs/stream is a long-lived SSE response.
 	srv := &http.Server{
@@ -316,7 +326,7 @@ func (s *Server) Start() error {
 	fmt.Printf("--------------------------------------------------\n\n")
 
 	go func() {
-		if err := srv.ListenAndServe(); err != nil && !errors.Is(err, http.ErrServerClosed) {
+		if err := srv.Serve(ln); err != nil && !errors.Is(err, http.ErrServerClosed) {
 			log.Printf("web server: %v", err)
 		}
 	}()
@@ -492,15 +502,16 @@ func (s *Server) handleFavicon(w http.ResponseWriter, r *http.Request) {
 
 type staticAsset struct {
 	contentType string
-	body        []byte
+	body, gz    []byte
 	etag        string
 }
 
-// staticAssets are the embedded dashboard files, read and hashed once.
+// staticAssets are the embedded dashboard files, read, compressed and hashed once.
 var staticAssets = sync.OnceValue(func() map[string]staticAsset {
 	files := map[string]string{
-		"/static/app.js":    "application/javascript; charset=utf-8",
-		"/static/style.css": "text/css; charset=utf-8",
+		"/static/index.html": "text/html; charset=utf-8", // served at "/"; it has no template actions
+		"/static/app.js":     "application/javascript; charset=utf-8",
+		"/static/style.css":  "text/css; charset=utf-8",
 	}
 	// Meteocons weather icons (templates/weather/*.svg).
 	if icons, err := fs.Glob(templatesFS, "templates/weather/*.svg"); err == nil {
@@ -514,28 +525,42 @@ var staticAssets = sync.OnceValue(func() map[string]staticAsset {
 		if err != nil {
 			continue
 		}
+		var buf bytes.Buffer
+		zw, _ := gzip.NewWriterLevel(&buf, gzip.BestCompression)
+		_, _ = zw.Write(data) // a bytes.Buffer never fails
+		zw.Close()
 		sum := sha256.Sum256(data)
-		out[path] = staticAsset{contentType: ctype, body: data, etag: `"` + hex.EncodeToString(sum[:8]) + `"`}
+		out[path] = staticAsset{contentType: ctype, body: data, gz: buf.Bytes(), etag: hex.EncodeToString(sum[:8])}
 	}
 	return out
 })
 
-// handleStatic serves app.js / style.css (~250 KB together) with an ETag, so a reload costs a 304
-// instead of re-sending them; no-cache keeps a new release visible immediately.
+// handleStatic serves the embedded files gzipped (440 KB -> 80 KB for the dashboard) and with an
+// ETag, so a reload costs a 304; no-cache keeps a new release visible immediately.
 func (s *Server) handleStatic(w http.ResponseWriter, r *http.Request) {
 	a, ok := staticAssets()[r.URL.Path]
 	if !ok {
 		http.NotFound(w, r)
 		return
 	}
-	w.Header().Set("ETag", a.etag)
-	w.Header().Set("Cache-Control", "no-cache")
-	if r.Header.Get("If-None-Match") == a.etag {
+	h := w.Header()
+	h.Set("Cache-Control", "no-cache")
+	h.Set("Vary", "Accept-Encoding")
+	body, etag := a.body, `"`+a.etag+`"`
+	if strings.Contains(r.Header.Get("Accept-Encoding"), "gzip") {
+		body, etag = a.gz, `"`+a.etag+`-gz"`
+		h.Set("Content-Encoding", "gzip")
+	}
+	h.Set("ETag", etag)
+	// Weak comparison: a compressing proxy may hand the tag back as W/"...".
+	if strings.TrimPrefix(r.Header.Get("If-None-Match"), "W/") == etag {
+		h.Del("Content-Encoding")
 		w.WriteHeader(http.StatusNotModified)
 		return
 	}
-	w.Header().Set("Content-Type", a.contentType)
-	w.Write(a.body)
+	h.Set("Content-Type", a.contentType)
+	h.Set("Content-Length", strconv.Itoa(len(body)))
+	w.Write(body)
 }
 
 func (s *Server) handleDashboard(w http.ResponseWriter, r *http.Request) {
@@ -543,13 +568,9 @@ func (s *Server) handleDashboard(w http.ResponseWriter, r *http.Request) {
 		http.NotFound(w, r)
 		return
 	}
-
-	w.Header().Set("Content-Type", "text/html; charset=utf-8")
-	err := s.templates.ExecuteTemplate(w, "index.html", nil)
-	if err != nil {
-		log.Printf("ExecuteTemplate index.html error: %v", err)
-		http.Error(w, err.Error(), http.StatusInternalServerError)
-	}
+	r2 := *r
+	r2.URL = &url.URL{Path: "/static/index.html"}
+	s.handleStatic(w, &r2)
 }
 
 func (s *Server) handleRehash(w http.ResponseWriter, r *http.Request) {

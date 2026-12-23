@@ -4,17 +4,19 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
     <title>botIAask | AI Intelligence Hub</title>
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500;700&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="/static/style.css">
     <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/lipis/flag-icons@7.3.2/css/flag-icons.min.css" crossorigin="anonymous">
-    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <script defer src="https://cdn.jsdelivr.net/npm/chart.js@4.6.3/dist/chart.umd.js" integrity="sha384-TX/f1lZ1ZdNiOfK82U+1WdqZ2ROz/gZ1YoyFc8Dpf0ufPTgbFQHjAG1Ef1U5hGGo" crossorigin="anonymous"></script>
+    <script defer src="/static/app.js"></script>
 </head>
 <body>
-    <div id="rehash-toast" class="hidden" role="status" style="position:fixed;top:1rem;right:1rem;z-index:400;max-width:min(90vw,360px);padding:0.75rem 1rem;border-radius:8px;font-size:0.875rem;line-height:1.4;box-shadow:0 4px 24px rgba(0,0,0,0.18);"></div>
+    <div id="rehash-toast" class="toast hidden" role="status"></div>
     <div class="app-container">
         <!-- Sidebar -->
         <aside class="sidebar" id="sidebar" aria-label="Main navigation">
-            <a href="#dashboard" class="brand" onclick="showPanel('dashboard')" aria-label="Home — Command Center">
+            <a href="#dashboard" class="brand" aria-label="Home — Command Center">
                 <svg class="brand-icon" viewBox="0 0 24 24" width="28" height="28" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2L2 7l10 5 10-5-10-5zM2 17l10 5 10-5M2 12l10 5 10-5"></path></svg>
                 <div class="brand-text-block">
                     <div class="brand-title-line">
@@ -25,7 +27,74 @@
             </a>
 
             <nav class="nav-menu">
-                <div class="nav-item nav-theme-row">
+                <div class="nav-group">
+                    <p class="nav-group__title">Monitor</p>
+                    <a href="#dashboard" class="nav-link active">
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="7" height="7"></rect><rect x="14" y="3" width="7" height="7"></rect><rect x="14" y="14" width="7" height="7"></rect><rect x="3" y="14" width="7" height="7"></rect></svg>
+                        Overview
+                    </a>
+                    <a href="#finance" class="nav-link">
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="12" y1="1" x2="12" y2="23"></line><path d="M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6"></path></svg>
+                        Finance
+                    </a>
+                    <a href="#logs" class="nav-link">
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"></path></svg>
+                        Logs
+                    </a>
+                </div>
+                <div class="nav-group">
+                    <p class="nav-group__title">Feeds</p>
+                    <a href="#news" class="nav-link">
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M19 20H5a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2v1m2 13a2 2 0 1 1-4 0 2 2 0 0 1 4 0Z"></path><path d="M15 8h2m-2 4h2m-2 4h2M11 8h-2m2 4h-2m2 4h-2"></path></svg>
+                        News
+                    </a>
+                    <a href="#github" class="nav-link">
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 19c-5 1.5-5-2.5-7-3m14 6v-3.87a3.37 3.37 0 0 0-.94-2.61c3.14-.35 6.44-1.54 6.44-7A5.44 5.44 0 0 0 20 4.77 5.07 5.07 0 0 0 19.91 1S18.73.65 16 2.48a13.38 13.38 0 0 0-7 0C6.27.65 5.09 1 5.09 1A5.07 5.07 0 0 0 5 4.77a5.44 5.44 0 0 0-1.5 3.78c0 5.42 3.3 6.61 6.44 7A3.37 3.37 0 0 0 9 18.13V22"></path></svg>
+                        GitHub
+                    </a>
+                    <a href="#changelog" class="nav-link">
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 4h16v16H4z"></path><path d="M9 9h6m-6 4h6m-6 4h3"></path><circle cx="6" cy="6" r="1"></circle></svg>
+                        Changelog
+                    </a>
+                </div>
+                <div class="nav-group">
+                    <p class="nav-group__title">Library</p>
+                    <a href="#bookmarks" class="nav-link">
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M19 21l-7-5-7 5V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z"></path></svg>
+                        Bookmarks
+                    </a>
+                    <a href="#pastes" class="nav-link">
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path><polyline points="14 2 14 8 20 8"></polyline><line x1="16" y1="13" x2="8" y2="13"></line><line x1="16" y1="17" x2="8" y2="17"></line><polyline points="10 9 9 9 8 9"></polyline></svg>
+                        Pastes
+                    </a>
+                    <a href="#uploads" class="nav-link">
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="17 8 12 3 7 8"></polyline><line x1="12" y1="3" x2="12" y2="15"></line></svg>
+                        Uploads
+                    </a>
+                    <a href="#todos" class="nav-link">
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 11l3 3L22 4"></path><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"></path></svg>
+                        TODOs
+                    </a>
+                </div>
+                <div id="admin-nav" class="nav-group hidden">
+                    <p class="nav-group__title">Admin</p>
+                    <a href="#chanstats" class="nav-link">
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="18" y1="20" x2="18" y2="10"></line><line x1="12" y1="20" x2="12" y2="4"></line><line x1="6" y1="20" x2="6" y2="14"></line></svg>
+                        Channel Stats
+                    </a>
+                    <a href="#reddit" class="nav-link">
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="14" r="7"></circle><circle cx="18.5" cy="5" r="1.5"></circle><path d="M12 7l1.5-4 5 2"></path><circle cx="9.5" cy="13.5" r="0.8" fill="currentColor"></circle><circle cx="14.5" cy="13.5" r="0.8" fill="currentColor"></circle><path d="M9.5 16.5c1.4 1 3.6 1 5 0"></path></svg>
+                        Reddit
+                    </a>
+                    <a href="#admin" class="nav-link">
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"></path><circle cx="12" cy="7" r="4"></circle></svg>
+                        Administration
+                    </a>
+                </div>
+            </nav>
+
+            <div class="status-area">
+                <div class="theme-row">
                     <label for="theme-select" class="theme-select-label">Theme</label>
                     <select id="theme-select" class="theme-select" aria-label="Color theme" onchange="onThemeSelectChange()">
                         <option value="light">Light</option>
@@ -33,91 +102,8 @@
                         <option value="mono">Mono</option>
                     </select>
                 </div>
-                <div class="nav-item">
-                    <a href="#dashboard" class="nav-link active" onclick="showPanel('dashboard')">
-                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="7" height="7"></rect><rect x="14" y="3" width="7" height="7"></rect><rect x="14" y="14" width="7" height="7"></rect><rect x="3" y="14" width="7" height="7"></rect></svg>
-                        Overview
-                    </a>
-                </div>
-                <div class="nav-item">
-                    <a href="#finance" class="nav-link" onclick="showPanel('finance')">
-                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="12" y1="1" x2="12" y2="23"></line><path d="M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6"></path></svg>
-                        Finance
-                    </a>
-                </div>
-                <div class="nav-item">
-                    <a href="#logs" class="nav-link" onclick="showPanel('logs')">
-                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"></path></svg>
-                        Logs
-                    </a>
-                </div>
-                <div class="nav-item">
-                    <a href="#bookmarks" class="nav-link" onclick="showPanel('bookmarks')">
-                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M19 21l-7-5-7 5V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z"></path></svg>
-                        Bookmarks
-                    </a>
-                </div>
-                <div class="nav-item">
-                    <a href="#todos" class="nav-link" onclick="showPanel('todos')">
-                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 11l3 3L22 4"></path><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"></path></svg>
-                        TODOs
-                    </a>
-                </div>
-                <div class="nav-item">
-                    <a href="#news" class="nav-link" onclick="showPanel('news')">
-                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M19 20H5a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2v1m2 13a2 2 0 1 1-4 0 2 2 0 0 1 4 0Z"></path><path d="M15 8h2m-2 4h2m-2 4h2M11 8h-2m2 4h-2m2 4h-2"></path></svg>
-                        News
-                    </a>
-                </div>
-                <div class="nav-item">
-                    <a href="#changelog" class="nav-link" onclick="showPanel('changelog')">
-                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 4h16v16H4z"></path><path d="M9 9h6m-6 4h6m-6 4h3"></path><circle cx="6" cy="6" r="1"></circle></svg>
-                        Changelog
-                    </a>
-                </div>
-                <div class="nav-item">
-                    <a href="#github" class="nav-link" onclick="showPanel('github')">
-                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 19c-5 1.5-5-2.5-7-3m14 6v-3.87a3.37 3.37 0 0 0-.94-2.61c3.14-.35 6.44-1.54 6.44-7A5.44 5.44 0 0 0 20 4.77 5.07 5.07 0 0 0 19.91 1S18.73.65 16 2.48a13.38 13.38 0 0 0-7 0C6.27.65 5.09 1 5.09 1A5.07 5.07 0 0 0 5 4.77a5.44 5.44 0 0 0-1.5 3.78c0 5.42 3.3 6.61 6.44 7A3.37 3.37 0 0 0 9 18.13V22"></path></svg>
-                        GitHub
-                    </a>
-                </div>
-                <div class="nav-item">
-                    <a href="#pastes" class="nav-link" onclick="showPanel('pastes')">
-                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path><polyline points="14 2 14 8 20 8"></polyline><line x1="16" y1="13" x2="8" y2="13"></line><line x1="16" y1="17" x2="8" y2="17"></line><polyline points="10 9 9 9 8 9"></polyline></svg>
-                        Pastes
-                    </a>
-                </div>
-                <div class="nav-item">
-                    <a href="#uploads" class="nav-link" onclick="showPanel('uploads')">
-                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="17 8 12 3 7 8"></polyline><line x1="12" y1="3" x2="12" y2="15"></line></svg>
-                        Uploads
-                    </a>
-                </div>
-                <div id="admin-nav" class="hidden">
-                    <div class="nav-item">
-                        <a href="#chanstats" class="nav-link" onclick="showPanel('chanstats')">
-                            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="18" y1="20" x2="18" y2="10"></line><line x1="12" y1="20" x2="12" y2="4"></line><line x1="6" y1="20" x2="6" y2="14"></line></svg>
-                            Channel Stats
-                        </a>
-                    </div>
-                    <div class="nav-item">
-                        <a href="#reddit" class="nav-link" onclick="showPanel('reddit')">
-                            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="14" r="7"></circle><circle cx="18.5" cy="5" r="1.5"></circle><path d="M12 7l1.5-4 5 2"></path><circle cx="9.5" cy="13.5" r="0.8" fill="currentColor"></circle><circle cx="14.5" cy="13.5" r="0.8" fill="currentColor"></circle><path d="M9.5 16.5c1.4 1 3.6 1 5 0"></path></svg>
-                            Reddit
-                        </a>
-                    </div>
-                    <div class="nav-item">
-                        <a href="#admin" class="nav-link" onclick="showPanel('admin')">
-                            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"></path><circle cx="12" cy="7" r="4"></circle></svg>
-                            Administration
-                        </a>
-                    </div>
-                </div>
-            </nav>
-
-            <div class="status-area">
                 <div id="status-badge" class="badge">
-                    <span class="dot"></span> 
+                    <span class="dot"></span>
                     <span id="status-text">Connecting...</span>
                 </div>
                 <div id="irc-auth-badge" class="badge badge-online hidden">
@@ -128,11 +114,11 @@
                     <span class="dot"></span>
                     Admin Session
                 </div>
-                
-                <button id="login-btn" onclick="showLogin()" class="btn btn-ghost w-full" style="margin-top: 1rem;">
+
+                <button id="login-btn" onclick="showLogin()" class="btn btn-ghost w-full">
                     Sign In
                 </button>
-                <button id="logout-btn" onclick="logout()" class="btn btn-ghost w-full hidden" style="margin-top: 1rem; color: var(--error);">
+                <button id="logout-btn" onclick="logout()" class="btn btn-ghost row-action--danger w-full hidden">
                     Logout
                 </button>
             </div>
@@ -146,7 +132,7 @@
                 <button type="button" id="sidebar-toggle" class="mobile-top-bar__menu" aria-expanded="false" aria-controls="sidebar" aria-label="Open menu" onclick="toggleSidebar()">
                     <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><line x1="3" y1="6" x2="21" y2="6"></line><line x1="3" y1="12" x2="21" y2="12"></line><line x1="3" y1="18" x2="21" y2="18"></line></svg>
                 </button>
-                <a href="#dashboard" class="mobile-top-bar__title" onclick="showPanel('dashboard')" aria-label="Home — Command Center">botIAask</a>
+                <a href="#dashboard" class="mobile-top-bar__title" aria-label="Home — Command Center">botIAask</a>
             </header>
 
             <!-- Dashboard Panel -->
@@ -156,12 +142,12 @@
                     <p class="section-subtitle">Real-time system performance and bot health metrics.</p>
                 </div>
 
-                <div id="pending-approvals-banner" class="card hidden" style="margin-bottom: 1.5rem; border-color: var(--accent); background: var(--accent-glow);">
-                    <div style="display: flex; flex-wrap: wrap; align-items: center; gap: 0.75rem 1rem;">
-                        <p id="pending-approvals-banner-text" class="section-subtitle" style="margin: 0; flex: 1; min-width: 12rem;"></p>
-                        <div id="pending-approvals-actions" class="hidden" style="display: flex; gap: 0.5rem; flex-wrap: wrap;">
-                            <button type="button" id="pending-approvals-goto-pastes" class="btn btn-ghost" style="padding: 0.35rem 0.85rem; font-size: 0.75rem;">Pastes</button>
-                            <button type="button" id="pending-approvals-goto-uploads" class="btn btn-ghost" style="padding: 0.35rem 0.85rem; font-size: 0.75rem;">Uploads</button>
+                <div id="pending-approvals-banner" class="card hidden card--notice">
+                    <div class="banner-row">
+                        <p id="pending-approvals-banner-text" class="section-subtitle banner-row__text"></p>
+                        <div id="pending-approvals-actions" class="hidden chip-row">
+                            <button type="button" id="pending-approvals-goto-pastes" class="btn btn-ghost btn-sm">Pastes</button>
+                            <button type="button" id="pending-approvals-goto-uploads" class="btn btn-ghost btn-sm">Uploads</button>
                         </div>
                     </div>
                 </div>
@@ -201,34 +187,33 @@
                     </div>
                 </div>
 
-                <div id="server-weather-card" class="card weather-card" style="margin-bottom: 2rem;">
-                    <div class="weather-card__head">
-                        <div class="weather-card__titles">
-                            <h3 class="card-title" style="margin: 0 0 0.25rem 0;">Server location weather</h3>
-                            <p id="server-weather-place" class="weather-card__place mono">—</p>
-                        </div>
-                        <div class="weather-card__hero-stack">
-                            <div id="server-weather-hero-icon" class="weather-card__hero-icon" aria-hidden="true"></div>
-                            <div class="weather-card__hero-readout">
-                                <div id="server-weather-temp" class="weather-card__hero-temp">—</div>
-                                <p id="server-weather-label" class="weather-card__hero-label">—</p>
-                                <div id="server-weather-today-range" class="weather-card__today-range hidden" aria-label="Today high and low"></div>
-                                <div id="server-weather-hero-extras" class="weather-card__hero-extras" aria-label="Extra conditions"></div>
-                            </div>
-                        </div>
+                <div id="server-weather-card" class="card weather-card">
+                    <div class="card-head">
+                        <h3 class="card-title">Weather <span id="server-weather-place" class="card-title__note"></span></h3>
+                        <p class="weather-card__attr"><span id="server-weather-fetched"></span> · <a href="https://open-meteo.com/" rel="nofollow noreferrer noopener" target="_blank" class="weather-card__link">Open-Meteo</a></p>
                     </div>
-                    <p id="server-weather-loading" class="weather-card__loading section-subtitle">Loading forecast…</p>
+                    <p id="server-weather-loading" class="weather-card__loading">Loading forecast…</p>
                     <p id="server-weather-error" class="weather-card__error hidden" role="alert"></p>
                     <div id="server-weather-body" class="weather-card__body hidden">
-                        <p id="server-weather-meta" class="weather-card__meta mono"></p>
+                        <div class="weather-now">
+                            <div id="server-weather-hero-icon" class="weather-now__icon" aria-hidden="true"></div>
+                            <div class="weather-now__main">
+                                <div id="server-weather-temp" class="weather-now__temp">—</div>
+                                <p id="server-weather-label" class="weather-now__label">—</p>
+                            </div>
+                            <div class="weather-now__facts">
+                                <div id="server-weather-today-range" class="hidden" aria-label="Today high and low"></div>
+                                <div id="server-weather-hero-extras" aria-label="Extra conditions"></div>
+                                <p id="server-weather-meta"></p>
+                            </div>
+                        </div>
                         <div id="server-weather-daily" class="weather-daily" role="list"></div>
-                        <p class="weather-card__attr"><span class="mono" id="server-weather-fetched">—</span> · <a href="https://open-meteo.com/" rel="nofollow noreferrer noopener" target="_blank" class="weather-card__link">Open-Meteo</a></p>
                     </div>
                 </div>
 
-                <div class="card" style="margin-bottom: 2rem;">
-                    <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 1.5rem;">
-                        <h3 class="card-title" style="margin: 0;">System Activity</h3>
+                <div class="card">
+                    <div class="card-head">
+                        <h3 class="card-title">System Activity</h3>
                         <div id="timeframe-selector" class="timeframe-selector" role="group" aria-label="Activity chart range">
                             <button type="button" onclick="changeTimeframe('1h')" data-time="1h" class="btn btn-ghost active" aria-pressed="true">1H</button>
                             <button type="button" onclick="changeTimeframe('6h')" data-time="6h" class="btn btn-ghost" aria-pressed="false">6H</button>
@@ -240,9 +225,9 @@
                         </div>
                     </div>
                     <p id="activity-chart-subtitle" class="crypto-chart-subtitle" aria-live="polite"></p>
-                    <p id="activity-chart-error" class="hidden" style="color: #f87171; font-size: 0.8rem; margin: 0 0 0.5rem 0;" role="alert"></p>
-                    <p id="activity-chart-empty" class="hidden" style="color: var(--text-muted, #94a3b8); font-size: 0.8rem; margin: 0 0 0.5rem 0;"></p>
-                    <div style="height: 300px;">
+                    <p id="activity-chart-error" class="hidden chart-note text-error" role="alert"></p>
+                    <p id="activity-chart-empty" class="hidden chart-note"></p>
+                    <div class="chart-box">
                         <canvas id="activityChart"></canvas>
                     </div>
                 </div>
@@ -250,7 +235,7 @@
                 <div class="grid grid-2">
                     <div class="card">
                         <div class="feature-head">
-                            <h3 class="card-title" style="margin: 0;">Feature Control</h3>
+                            <h3 class="card-title">Feature Control</h3>
                             <span id="feature-readonly" class="feature-head__note">Read-only · log in to change</span>
                         </div>
                         <ul class="feature-list">
@@ -281,7 +266,7 @@
                                     <span class="switch__state" id="github-indicator">--</span>
                                 </button>
                             </li>
-                                                    <li class="feature-row">
+                            <li class="feature-row">
                                 <div class="feature-row__text">
                                     <span class="feature-row__name">Reddit</span>
                                     <span class="feature-row__desc">Announces new posts of followed subreddits</span>
@@ -294,9 +279,7 @@
                     </div>
                     <div class="card">
                          <h3 class="card-title">Active Administrators</h3>
-                         <div id="admins-list" style="display: flex; flex-wrap: wrap; gap: 0.5rem;">
-                             <!-- Admins injected here -->
-                         </div>
+                         <div id="admins-list" class="chip-row"><span class="muted">Visible to signed-in admins while Statistics is on.</span></div>
                     </div>
                 </div>
             </section>
@@ -308,27 +291,24 @@
                     <p class="section-subtitle">Live tracking of top cryptocurrencies and global forex rates.</p>
                 </div>
                 <div class="finance-top-grid grid grid-2">
-                     <div class="card finance-card">
-                        <div class="finance-card-head">
-                            <h3 class="card-title finance-card-title">Top Cryptocurrencies</h3>
+                     <div class="card">
+                        <div class="card-head">
+                            <h3 class="card-title">Top Cryptocurrencies</h3>
                             <span id="crypto-last-update" class="finance-last-update mono"></span>
                         </div>
                         <div id="crypto-prices" class="finance-list finance-list--grid"></div>
                     </div>
-                    <div class="card finance-card">
-                        <div class="finance-card-head">
-                            <h3 class="card-title finance-card-title">Exchange Rates</h3>
+                    <div class="card">
+                        <div class="card-head">
+                            <h3 class="card-title">Exchange Rates</h3>
                             <span id="forex-last-update" class="finance-last-update mono"></span>
                         </div>
                         <div id="forex-rates" class="finance-list"></div>
                     </div>
                 </div>
-                <div class="card finance-card finance-chart-card">
-                    <div class="finance-card-head">
-                        <h3 class="card-title finance-card-title">Indexed price change</h3>
-                    </div>
-                    <div class="crypto-chart-stack">
-                        <p id="crypto-chart-subtitle" class="crypto-chart-subtitle"></p>
+                <div class="card">
+                    <div class="card-head">
+                        <h3 class="card-title">Indexed price change</h3>
                         <div class="crypto-range-btns" role="group" aria-label="Chart time range">
                             <button type="button" class="btn btn-ghost crypto-range-btn" data-range="6h">6H</button>
                             <button type="button" class="btn btn-ghost crypto-range-btn" data-range="1d">1D</button>
@@ -337,17 +317,17 @@
                             <button type="button" class="btn btn-ghost crypto-range-btn" data-range="3m">3M</button>
                             <button type="button" class="btn btn-ghost crypto-range-btn" data-range="1y">1Y</button>
                         </div>
+                    </div>
+                    <p id="crypto-chart-subtitle" class="crypto-chart-subtitle"></p>
+                    <div>
                         <div class="crypto-chart-canvas-wrap">
                             <canvas id="cryptoMarketChart"></canvas>
                         </div>
                     </div>
                 </div>
-                <div class="card finance-card finance-chart-card">
-                    <div class="finance-card-head">
-                        <h3 class="card-title finance-card-title">Exchange rate history (local)</h3>
-                    </div>
-                    <div class="crypto-chart-stack">
-                        <p id="forex-chart-subtitle" class="crypto-chart-subtitle"></p>
+                <div class="card">
+                    <div class="card-head">
+                        <h3 class="card-title">Exchange rate history</h3>
                         <div class="crypto-range-btns" role="group" aria-label="Forex chart time range">
                             <button type="button" class="btn btn-ghost crypto-range-btn forex-range-btn" data-range="6h">6H</button>
                             <button type="button" class="btn btn-ghost crypto-range-btn forex-range-btn" data-range="1d">1D</button>
@@ -356,6 +336,9 @@
                             <button type="button" class="btn btn-ghost crypto-range-btn forex-range-btn" data-range="3m">3M</button>
                             <button type="button" class="btn btn-ghost crypto-range-btn forex-range-btn" data-range="1y">1Y</button>
                         </div>
+                    </div>
+                    <p id="forex-chart-subtitle" class="crypto-chart-subtitle"></p>
+                    <div>
                         <div class="crypto-chart-canvas-wrap forex-charts-grid-wrap">
                             <div id="forex-charts-grid" class="forex-charts-grid" aria-live="polite"></div>
                         </div>
@@ -407,7 +390,7 @@
                 <div class="logs-workspace">
                     <aside class="card logs-sidebar">
                         <div class="logs-sidebar-head">
-                            <h3 class="card-title" style="margin:0;">Channels</h3>
+                            <h3 class="card-title">Channels</h3>
                             <span class="logs-sidebar-hint mono" id="logs-retention-hint"></span>
                         </div>
                         <select id="logs-network-filter" class="logs-filter-input hidden" aria-label="Network"></select>
@@ -416,7 +399,7 @@
                     </aside>
                     <div class="logs-main">
                         <div id="logs-viewer-placeholder" class="card logs-viewer-placeholder">
-                            <p class="section-subtitle" style="margin:0;">Select a channel to load logs.</p>
+                            <p class="section-subtitle">Select a channel to load logs.</p>
                         </div>
                         <div id="logs-viewer" class="card logs-viewer hidden">
                             <header class="logs-toolbar">
@@ -458,25 +441,22 @@
                     <p class="section-subtitle">Search and manage saved bookmarks from IRC communication.</p>
                 </div>
                 <div class="card">
-                    <div style="display: flex; gap: 0.5rem; margin-bottom: 1.5rem; align-items: center; position: relative; flex: 1;">
-                        <div style="position: absolute; left: 1rem; color: var(--text-muted); pointer-events: none;">
-                            <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"></circle><line x1="21" y1="21" x2="16.65" y2="16.65"></line></svg>
-                        </div>
-                        <input type="text" id="bookmark-search" oninput="debounceSearch()" placeholder="Search library..." class="btn btn-ghost" style="flex: 1; min-width: 0; text-align: left; cursor: text; padding-left: 3rem; background: rgba(0,0,0,0.2);">
-                        <div class="mono" id="bookmarks-count" style="font-size: 0.75rem; color: var(--text-muted); white-space: nowrap;">0 items</div>
-                        <div style="display: flex; gap: 0.25rem;">
-                            <button id="prev-page" onclick="changeBookmarkPage(-1)" class="btn btn-ghost" style="padding: 0.4rem;">&larr;</button>
-                            <button id="next-page" onclick="changeBookmarkPage(1)" class="btn btn-ghost" style="padding: 0.4rem;">&rarr;</button>
+                    <div class="card-head">
+                        <div class="search"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"></circle><line x1="21" y1="21" x2="16.65" y2="16.65"></line></svg><input type="search" id="bookmark-search" oninput="debounceSearch()" placeholder="Search library..." aria-label="Search library" class="input"></div>
+                        <div class="pager">
+                            <span class="pager__count" id="bookmarks-count">0 items</span>
+                            <button id="prev-page" onclick="changeBookmarkPage(-1)" class="btn btn-ghost btn-icon">&larr;</button>
+                            <button id="next-page" onclick="changeBookmarkPage(1)" class="btn btn-ghost btn-icon">&rarr;</button>
                         </div>
                     </div>
-                    <div class="data-table-wrap" style="overflow-x: auto;">
-                        <table style="width: 100%; border-collapse: collapse; font-size: 0.85rem;" class="mono data-table">
+                    <div class="data-table-wrap">
+                        <table class="data-table">
                             <thead>
-                                <tr style="border-bottom: 1px solid var(--glass-border); color: var(--text-muted);">
-                                    <th style="text-align: left; padding: 1rem;">NICKNAME</th>
-                                    <th style="text-align: left; padding: 1rem;">URL</th>
-                                    <th style="text-align: right; padding: 1rem;">DATE</th>
-                                    <th id="bookmarks-admin-header" style="text-align: right; padding: 1rem;" class="hidden">ACTIONS</th>
+                                <tr>
+                                    <th>Nickname</th>
+                                    <th>URL</th>
+                                    <th class="ta-r">Date</th>
+                                    <th id="bookmarks-admin-header" class="ta-r hidden">Actions</th>
                                 </tr>
                             </thead>
                             <tbody id="bookmarks-list"></tbody>
@@ -489,15 +469,16 @@
             <section id="panel-todos" class="panel">
                 <div class="section-header">
                     <h1 class="section-title">Programmer TODOs</h1>
-                    <p class="section-subtitle">Public backlog from IRC: <span class="mono">!todo add</span> is visible to everyone (including without signing in) so you can see review status and priority. <span class="mono">!todo private</span> (config admins only) is staff-only on the web. <span class="mono">!todo list</span> / <span class="mono">!todo del &lt;id&gt;</span> for your own entries. Dashboard staff can moderate; approve/reject are final; rejected rows use strikethrough.</p>
+                    <p class="section-subtitle">Public backlog. Add an entry from IRC with <span class="mono">!todo add</span>.</p>
+                    <details class="card-more"><summary>Details</summary><p>Public backlog from IRC: <span class="mono">!todo add</span> is visible to everyone (including without signing in) so you can see review status and priority. <span class="mono">!todo private</span> (config admins only) is staff-only on the web. <span class="mono">!todo list</span> / <span class="mono">!todo del &lt;id&gt;</span> for your own entries. Dashboard staff can moderate; approve/reject are final; rejected rows use strikethrough.</p></details>
                 </div>
-                <p id="programmer-todos-error" class="hidden" style="color: var(--error); font-size: 0.85rem; margin-bottom: 1rem;" role="alert"></p>
+                <p id="programmer-todos-error" class="hidden text-error form-group" role="alert"></p>
                 <div class="card">
-                    <div class="progtodo-toolbar" style="display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0.75rem; margin-bottom: 1rem; padding-bottom: 1rem; border-bottom: 1px solid var(--glass-border);">
-                        <p id="programmer-todos-counts" class="progtodo-counts" style="margin: 0; font-size: 0.875rem; color: var(--text-muted);">Pending approval: — · Total: —</p>
-                        <div style="display: flex; flex-wrap: wrap; align-items: center; gap: 0.75rem;">
-                            <label class="progtodo-sort-label" style="display: inline-flex; align-items: center; gap: 0.5rem; font-size: 0.8rem; color: var(--text-muted);">Sort
-                                <select id="progtodo-sort" class="btn btn-ghost" style="padding: 0.35rem 0.5rem; font-size: 0.8rem; cursor: pointer; max-width: 14rem;">
+                    <div class="progtodo-toolbar card-head">
+                        <p id="programmer-todos-counts" class="progtodo-counts pager__count">Pending approval: — · Total: —</p>
+                        <div class="form-actions">
+                            <label class="progtodo-sort-label check">Sort
+                                <select id="progtodo-sort" class="input">
                                     <option value="date_desc">Added (newest)</option>
                                     <option value="date_asc">Added (oldest)</option>
                                     <option value="imp_desc">Urgency (high → low)</option>
@@ -507,19 +488,19 @@
                                     <option value="rev_rejected">Review (rejected first)</option>
                                 </select>
                             </label>
-                            <button type="button" id="progtodo-add-btn" class="btn btn-primary hidden" style="padding: 0.35rem 0.75rem; font-size: 0.8rem;" onclick="showAddProgrammerTodo()">Add TODO</button>
+                            <button type="button" id="progtodo-add-btn" class="btn btn-primary hidden" onclick="showAddProgrammerTodo()">Add TODO</button>
                         </div>
                     </div>
-                    <div class="data-table-wrap" style="overflow-x: auto;">
-                        <table style="width: 100%; border-collapse: collapse; font-size: 0.85rem;" class="data-table data-table--progtodo">
+                    <div class="data-table-wrap">
+                        <table class="data-table data-table--progtodo">
                             <thead>
-                                <tr style="border-bottom: 1px solid var(--glass-border); color: var(--text-muted);">
-                                    <th class="progtodo-th" style="text-align: left;">ID</th>
-                                    <th class="progtodo-th" style="text-align: left;">SUMMARY</th>
-                                    <th class="progtodo-th progtodo-col-nick" style="text-align: left;">NICK</th>
-                                    <th class="progtodo-th" style="text-align: left;">ADDED</th>
-                                    <th class="progtodo-th" style="text-align: left;">INFO</th>
-                                    <th id="programmer-todos-actions-th" class="progtodo-th hidden" style="text-align: right;">ACTIONS</th>
+                                <tr>
+                                    <th>ID</th>
+                                    <th>Summary</th>
+                                    <th class="progtodo-col-nick">Nick</th>
+                                    <th>Added</th>
+                                    <th>Info</th>
+                                    <th id="programmer-todos-actions-th" class="ta-r hidden">Actions</th>
                                 </tr>
                             </thead>
                             <tbody id="programmer-todos-list"></tbody>
@@ -534,21 +515,21 @@
                     <h1 class="section-title">Secure Pastes</h1>
                     <p class="section-subtitle">Manage approved snippets and pending submissions.</p>
                 </div>
-                
-                <div id="pending-pastes-section" class="card hidden" style="margin-bottom: 2rem; border-color: var(--accent);">
-                    <h3 class="card-title" style="color: var(--accent);">Pending Approvals</h3>
-                    <div class="data-table-wrap" style="overflow-x: auto;">
-                         <table style="width: 100%; border-collapse: collapse; font-size: 0.85rem;" class="mono data-table">
+
+                <div id="pending-pastes-section" class="card hidden card--notice">
+                    <h3 class="card-title">Pending Approvals</h3>
+                    <div class="data-table-wrap">
+                         <table class="data-table">
                             <thead>
-                                <tr style="border-bottom: 1px solid var(--glass-border); color: var(--text-muted);">
-                                    <th style="text-align: left; padding: 0.75rem 1rem;">TICKET</th>
-                                    <th style="text-align: left; padding: 0.75rem 1rem;">KIND</th>
-                                    <th style="text-align: left; padding: 0.75rem 1rem;">TITLE</th>
-                                    <th style="text-align: left; padding: 0.75rem 1rem;">SIZE</th>
-                                    <th style="text-align: left; padding: 0.75rem 1rem;">NICK</th>
-                                    <th style="text-align: left; padding: 0.75rem 1rem;">HOST</th>
-                                    <th style="text-align: left; padding: 0.75rem 1rem;">PUBLISHED</th>
-                                    <th style="text-align: right; padding: 0.75rem 1rem;">ACTIONS</th>
+                                <tr>
+                                    <th>Ticket</th>
+                                    <th>Kind</th>
+                                    <th>Title</th>
+                                    <th>Size</th>
+                                    <th>Nick</th>
+                                    <th>Host</th>
+                                    <th>Published</th>
+                                    <th class="ta-r">Actions</th>
                                 </tr>
                             </thead>
                             <tbody id="pending-pastes-list"></tbody>
@@ -557,27 +538,27 @@
                 </div>
 
                 <div class="card">
-                    <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 1.5rem;">
-                        <h3 class="card-title" style="margin: 0;">Approved Pastes</h3>
-                        <div style="display: flex; gap: 0.5rem; align-items: center;">
-                            <span class="mono" id="pastes-count" style="font-size: 0.75rem; color: var(--text-muted);">0 items</span>
-                            <button id="pastes-prev-page" onclick="changePastePage(-1)" class="btn btn-ghost" style="padding: 0.4rem;">&larr;</button>
-                            <button id="pastes-next-page" onclick="changePastePage(1)" class="btn btn-ghost" style="padding: 0.4rem;">&rarr;</button>
+                    <div class="card-head">
+                        <h3 class="card-title">Approved Pastes</h3>
+                        <div class="pager">
+                            <span class="pager__count" id="pastes-count">0 items</span>
+                            <button id="pastes-prev-page" onclick="changePastePage(-1)" class="btn btn-ghost btn-icon">&larr;</button>
+                            <button id="pastes-next-page" onclick="changePastePage(1)" class="btn btn-ghost btn-icon">&rarr;</button>
                         </div>
                     </div>
-                    <div class="data-table-wrap" style="overflow-x: auto;">
-                         <table style="width: 100%; border-collapse: collapse; font-size: 0.85rem;" class="mono data-table">
+                    <div class="data-table-wrap">
+                         <table class="data-table">
                             <thead>
-                                <tr style="border-bottom: 1px solid var(--glass-border); color: var(--text-muted);">
-                                    <th style="text-align: left; padding: 0.75rem 1rem;">TICKET</th>
-                                    <th style="text-align: left; padding: 0.75rem 1rem;">KIND</th>
-                                    <th style="text-align: left; padding: 0.75rem 1rem;">TITLE</th>
-                                    <th style="text-align: left; padding: 0.75rem 1rem;">SIZE</th>
-                                    <th style="text-align: left; padding: 0.75rem 1rem;">NICK</th>
-                                    <th style="text-align: left; padding: 0.75rem 1rem;">HOST</th>
-                                    <th style="text-align: left; padding: 0.75rem 1rem;">PUBLISHED</th>
-                                    <th style="text-align: left; padding: 0.75rem 1rem;">EXPIRES (PUBLIC)</th>
-                                    <th style="text-align: right; padding: 0.75rem 1rem;">ACTIONS</th>
+                                <tr>
+                                    <th>Ticket</th>
+                                    <th>Kind</th>
+                                    <th>Title</th>
+                                    <th>Size</th>
+                                    <th>Nick</th>
+                                    <th>Host</th>
+                                    <th>Published</th>
+                                    <th>Expires</th>
+                                    <th class="ta-r">Actions</th>
                                 </tr>
                             </thead>
                             <tbody id="pastes-list"></tbody>
@@ -593,31 +574,31 @@
                     <p class="section-subtitle">Pending and approved binary uploads from <span class="mono">!upload</span>. Approve or reject like pastes.</p>
                 </div>
 
-                <div id="upload-settings-card" class="card hidden" style="margin-bottom: 2rem; border-color: var(--primary);">
-                    <h3 class="card-title" style="margin-bottom: 1rem; color: var(--primary);">Upload limits</h3>
-                    <div style="display: flex; flex-wrap: wrap; gap: 1rem; align-items: flex-end;">
-                        <div>
-                            <label class="card-title" style="font-size: 0.7rem; opacity: 0.7;">Max file size (MB)</label>
-                            <input type="number" id="uploads-max-mb" min="1" max="2048" class="btn btn-ghost" style="width: 8rem; text-align: left; cursor: text; margin-top: 0.25rem; background: rgba(0,0,0,0.2);">
+                <div id="upload-settings-card" class="card hidden">
+                    <h3 class="card-title">Upload limits</h3>
+                    <div class="form-row">
+                        <div class="field">
+                            <label for="uploads-max-mb">Max file size (MB)</label>
+                            <input type="number" id="uploads-max-mb" min="1" max="2048" class="input">
                         </div>
-                        <button type="button" onclick="saveUploadSettings()" class="btn btn-primary" style="padding: 0.5rem 1.25rem;">Save</button>
-                        <span id="upload-settings-status" class="mono" style="font-size: 0.75rem;"></span>
+                        <button type="button" onclick="saveUploadSettings()" class="btn btn-primary">Save</button>
+                        <span id="upload-settings-status" class="status-line"></span>
                     </div>
                 </div>
 
-                <div id="pending-files-section" class="card hidden" style="margin-bottom: 2rem; border-color: var(--accent);">
-                    <h3 class="card-title" style="color: var(--accent);">Pending file approvals</h3>
-                    <div class="data-table-wrap" style="overflow-x: auto;">
-                        <table style="width: 100%; border-collapse: collapse; font-size: 0.85rem;" class="mono data-table">
+                <div id="pending-files-section" class="card hidden card--notice">
+                    <h3 class="card-title">Pending file approvals</h3>
+                    <div class="data-table-wrap">
+                        <table class="data-table">
                             <thead>
-                                <tr style="border-bottom: 1px solid var(--glass-border); color: var(--text-muted);">
-                                    <th style="text-align: left; padding: 0.75rem 1rem;">TICKET</th>
-                                    <th style="text-align: left; padding: 0.75rem 1rem;">TITLE</th>
-                                    <th style="text-align: left; padding: 0.75rem 1rem;">SIZE</th>
-                                    <th style="text-align: left; padding: 0.75rem 1rem;">NICK</th>
-                                    <th style="text-align: left; padding: 0.75rem 1rem;">HOST</th>
-                                    <th style="text-align: left; padding: 0.75rem 1rem;">PUBLISHED</th>
-                                    <th style="text-align: right; padding: 0.75rem 1rem;">ACTIONS</th>
+                                <tr>
+                                    <th>Ticket</th>
+                                    <th>Title</th>
+                                    <th>Size</th>
+                                    <th>Nick</th>
+                                    <th>Host</th>
+                                    <th>Published</th>
+                                    <th class="ta-r">Actions</th>
                                 </tr>
                             </thead>
                             <tbody id="pending-files-list"></tbody>
@@ -626,27 +607,27 @@
                 </div>
 
                 <div class="card">
-                    <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 1.5rem;">
-                        <h3 class="card-title" style="margin: 0;">Approved files</h3>
-                        <div style="display: flex; gap: 0.5rem; align-items: center;">
-                            <span class="mono" id="files-count" style="font-size: 0.75rem; color: var(--text-muted);">0 items</span>
-                            <button id="files-prev-page" onclick="changeFilePage(-1)" class="btn btn-ghost" style="padding: 0.4rem;">&larr;</button>
-                            <button id="files-next-page" onclick="changeFilePage(1)" class="btn btn-ghost" style="padding: 0.4rem;">&rarr;</button>
+                    <div class="card-head">
+                        <h3 class="card-title">Approved files</h3>
+                        <div class="pager">
+                            <span class="pager__count" id="files-count">0 items</span>
+                            <button id="files-prev-page" onclick="changeFilePage(-1)" class="btn btn-ghost btn-icon">&larr;</button>
+                            <button id="files-next-page" onclick="changeFilePage(1)" class="btn btn-ghost btn-icon">&rarr;</button>
                         </div>
                     </div>
-                    <div class="data-table-wrap" style="overflow-x: auto;">
-                        <table style="width: 100%; border-collapse: collapse; font-size: 0.85rem;" class="mono data-table">
+                    <div class="data-table-wrap">
+                        <table class="data-table">
                             <thead>
-                                <tr style="border-bottom: 1px solid var(--glass-border); color: var(--text-muted);">
-                                    <th style="text-align: left; padding: 0.75rem 1rem;">TICKET</th>
-                                    <th style="text-align: left; padding: 0.75rem 1rem;">TITLE</th>
-                                    <th style="text-align: left; padding: 0.75rem 1rem;">SIZE</th>
-                                    <th style="text-align: left; padding: 0.75rem 1rem;">NICK</th>
-                                    <th style="text-align: left; padding: 0.75rem 1rem;">HOST</th>
-                                    <th style="text-align: left; padding: 0.75rem 1rem;">PUBLISHED</th>
-                                    <th style="text-align: left; padding: 0.75rem 1rem;">EXPIRES (PUBLIC)</th>
-                                    <th style="text-align: center; padding: 0.75rem 1rem;" title="Public files appear here without logging in">PUBLIC</th>
-                                    <th style="text-align: right; padding: 0.75rem 1rem;">ACTIONS</th>
+                                <tr>
+                                    <th>Ticket</th>
+                                    <th>Title</th>
+                                    <th>Size</th>
+                                    <th>Nick</th>
+                                    <th>Host</th>
+                                    <th>Published</th>
+                                    <th>Expires</th>
+                                    <th class="ta-c" title="Public files appear here without logging in">Public</th>
+                                    <th class="ta-r">Actions</th>
                                 </tr>
                             </thead>
                             <tbody id="files-list"></tbody>
@@ -663,93 +644,88 @@
                 </div>
 
                 <!-- Admin RSS Settings Card -->
-                <div id="rss-admin-settings" class="card hidden animate-fade" style="margin-bottom: 2rem; border: 1px solid var(--primary);">
-                    <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 1.5rem;">
-                        <h3 class="card-title" style="margin: 0; color: var(--primary);">RSS Configuration</h3>
-                        <button onclick="toggleRSSSettings()" class="btn btn-ghost" style="padding: 0.25rem;">✕</button>
+                <div id="rss-admin-settings" class="card hidden animate-fade card--focus">
+                    <div class="card-head">
+                        <h3 class="card-title">RSS Configuration</h3>
+                        <button onclick="toggleRSSSettings()" class="btn btn-ghost btn-icon">✕</button>
                     </div>
-                    <div class="grid grid-2" style="margin-bottom: 1.5rem;">
-                        <div>
-                            <label class="card-title" style="font-size: 0.7rem; opacity: 0.7;">Fetch Interval (Minutes)</label>
-                            <input type="number" id="rss-interval" class="btn btn-ghost" style="width: 100%; text-align: left; cursor: text; margin-top: 0.25rem; background: rgba(0,0,0,0.2);">
+                    <div class="grid grid-2 form-grid">
+                        <div class="field">
+                            <label for="rss-interval">Fetch Interval (Minutes)</label>
+                            <input type="number" id="rss-interval" class="input">
                         </div>
-                        <div>
-                            <label class="card-title" style="font-size: 0.7rem; opacity: 0.7;">Retention (Entries)</label>
-                            <input type="number" id="rss-retention" class="btn btn-ghost" style="width: 100%; text-align: left; cursor: text; margin-top: 0.25rem; background: rgba(0,0,0,0.2);">
+                        <div class="field">
+                            <label for="rss-retention">Retention (Entries)</label>
+                            <input type="number" id="rss-retention" class="input">
                         </div>
                     </div>
-                    <div style="margin-bottom: 1.5rem;">
-                        <label class="card-title" style="font-size: 0.7rem; opacity: 0.7; display: flex; align-items: center; gap: 0.5rem; cursor: pointer;">
-                            <input type="checkbox" id="rss-announce-irc" style="width: auto; margin: 0;">
+                    <div class="field form-group">
+                        <label class="check">
+                            <input type="checkbox" id="rss-announce-irc">
                             Post new items to IRC (off = update DB only, avoids flood after downtime)
                         </label>
                     </div>
-                    <div style="margin-bottom: 1.5rem;">
-                        <label class="card-title" style="font-size: 0.7rem; opacity: 0.7;">URL Shortener Service</label>
-                        <select id="rss-url-shortener" class="btn btn-ghost" style="width: 100%; text-align: left; cursor: pointer; margin-top: 0.25rem; background: rgba(0,0,0,0.2); padding: 0.5rem;">
+                    <div class="field form-group">
+                        <label for="rss-url-shortener">URL Shortener Service</label>
+                        <select id="rss-url-shortener" class="input">
                             <option value="">Loading...</option>
                         </select>
-                        <div style="font-size: 0.65rem; opacity: 0.6; margin-top: 0.25rem;">Auto-fallback chain: tries alternatives if primary fails</div>
+                        <div class="field-hint">Auto-fallback chain: tries alternatives if primary fails</div>
                     </div>
-                    <div style="margin-bottom: 1.5rem;">
-                        <label class="card-title" style="font-size: 0.7rem; opacity: 0.7; display: flex; align-items: center; gap: 0.5rem; cursor: pointer;">
-                            <input type="checkbox" id="short-links-enabled" style="width: auto; margin: 0;">
+                    <div class="field form-group">
+                        <label class="check">
+                            <input type="checkbox" id="short-links-enabled">
                             Private shortener: serve links from this dashboard (/r/&lt;code&gt;), tried first in the chain
                         </label>
-                        <label class="card-title" style="font-size: 0.7rem; opacity: 0.7; display: flex; align-items: center; gap: 0.5rem; cursor: pointer; margin-top: 0.5rem;">
-                            <input type="checkbox" id="short-links-https" style="width: auto; margin: 0;">
+                        <label class="check">
+                            <input type="checkbox" id="short-links-https">
                             Use HTTPS in private links (only if a TLS proxy serves this host; the dashboard itself is plain HTTP)
                         </label>
-                        <label class="card-title" style="font-size: 0.7rem; opacity: 0.7; display: flex; align-items: center; gap: 0.5rem; margin-top: 0.5rem;">
+                        <label class="check">
                             Expire unused links after
-                            <input type="number" id="short-links-expire" min="-1" style="width: 5rem; margin: 0;" class="btn btn-ghost">
+                            <input type="number" id="short-links-expire" min="-1" class="input">
                             days (default 90, -1 = never)
                         </label>
-                        <div id="short-links-example" style="font-size: 0.65rem; opacity: 0.6; margin-top: 0.25rem;"></div>
+                        <div id="short-links-example" class="field-hint"></div>
                     </div>
-                    <div id="rss-feed-status-wrap" class="rss-feed-status-wrap" style="margin-bottom: 1.5rem;">
-                        <div class="card-title" style="font-size: 0.7rem; opacity: 0.7; margin-bottom: 0.5rem;">Last fetch (per feed)</div>
+                    <div id="rss-feed-status-wrap" class="rss-feed-status-wrap">
+                        <div class="field-label">Last fetch (per feed)</div>
                         <ul id="rss-feed-status-list" class="rss-feed-status-list" aria-label="RSS feed fetch status"></ul>
                     </div>
-                    <div style="margin-bottom: 1.5rem;">
-                        <label class="card-title" style="font-size: 0.7rem; opacity: 0.7;">Feed URLs (one per line)</label>
-                        <textarea id="rss-urls" class="btn btn-ghost" style="width: 100%; text-align: left; cursor: text; margin-top: 0.25rem; height: 100px; resize: vertical; padding: 1rem; background: rgba(0,0,0,0.2); line-height: 1.5;"></textarea>
+                    <div class="field form-group">
+                        <label for="rss-urls">Feed URLs (one per line)</label>
+                        <textarea id="rss-urls" class="input"></textarea>
                     </div>
-                    <div style="display: flex; gap: 1rem; align-items: center;">
-                        <button onclick="saveRSSSettings()" class="btn btn-primary" style="padding: 0.6rem 2rem;">Apply Changes</button>
-                        <div id="rss-settings-status" class="mono" style="font-size: 0.7rem;"></div>
+                    <div class="form-actions">
+                        <button onclick="saveRSSSettings()" class="btn btn-primary">Apply Changes</button>
+                        <div id="rss-settings-status" class="status-line"></div>
                     </div>
                 </div>
                 <div class="card">
-                    <div class="news-toolbar" style="display: flex; gap: 1rem; margin-bottom: 1.5rem; align-items: center; justify-content: space-between; flex-wrap: wrap;">
-                        <div class="news-search-wrap" style="display: flex; gap: 0.5rem; align-items: center; position: relative; flex: 1; min-width: 0;">
-                            <div style="position: absolute; left: 1rem; color: var(--text-muted); pointer-events: none;">
-                                <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"></circle><line x1="21" y1="21" x2="16.65" y2="16.65"></line></svg>
-                            </div>
-                            <input type="text" id="news-search" oninput="debounceNewsSearch()" placeholder="Search news..." class="btn btn-ghost" style="flex: 1; text-align: left; cursor: text; padding-left: 3rem; background: rgba(0,0,0,0.2);">
-                        </div>
-                        
-                        <div class="news-toolbar-actions" style="display: flex; gap: 1rem; align-items: center; flex-wrap: wrap;">
-                            <div class="mono news-fetch-info" id="news-fetch-info" style="font-size: 0.75rem; color: var(--text-muted);">Last fetched: Never</div>
-                            <button id="admin-fetch-btn" onclick="forceFetchNews()" class="btn btn-primary hidden" style="padding: 0.4rem 0.8rem; font-size: 0.8rem;">Fetch Now</button>
-                            <button id="admin-rss-settings-btn" onclick="toggleRSSSettings()" class="btn btn-ghost hidden" style="padding: 0.4rem 0.8rem; font-size: 0.8rem;">
-                                <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" style="margin-right: 4px;"><circle cx="12" cy="12" r="3"></circle><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"></path></svg>
+                    <div class="news-toolbar card-head">
+                        <div class="search"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"></circle><line x1="21" y1="21" x2="16.65" y2="16.65"></line></svg><input type="search" id="news-search" oninput="debounceNewsSearch()" placeholder="Search news..." aria-label="Search news" class="input"></div>
+
+                        <div class="news-toolbar-actions">
+                            <div class="news-fetch-info pager__count" id="news-fetch-info">Last fetched: Never</div>
+                            <button id="admin-fetch-btn" onclick="forceFetchNews()" class="btn btn-primary hidden">Fetch Now</button>
+                            <button id="admin-rss-settings-btn" onclick="toggleRSSSettings()" class="btn btn-ghost hidden">
+                                <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"></circle><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"></path></svg>
                                 Settings
                             </button>
-                            <div style="display: flex; gap: 0.25rem; flex-shrink: 0;">
-                                <button id="news-prev-page" onclick="changeNewsPage(-1)" class="btn btn-ghost" style="padding: 0.4rem;">&larr;</button>
-                                <button id="news-next-page" onclick="changeNewsPage(1)" class="btn btn-ghost" style="padding: 0.4rem;">&rarr;</button>
+                            <div class="pager">
+                                <button id="news-prev-page" onclick="changeNewsPage(-1)" class="btn btn-ghost btn-icon">&larr;</button>
+                                <button id="news-next-page" onclick="changeNewsPage(1)" class="btn btn-ghost btn-icon">&rarr;</button>
                             </div>
                         </div>
                     </div>
-                    
-                    <div class="data-table-wrap news-table-wrap" style="overflow-x: auto;">
-                         <table style="width: 100%; border-collapse: collapse; font-size: 0.85rem;" class="mono data-table data-table--news">
+
+                    <div class="data-table-wrap news-table-wrap">
+                         <table class="data-table data-table--news">
                             <thead>
-                                <tr style="border-bottom: 1px solid var(--glass-border); color: var(--text-muted);">
-                                    <th style="text-align: left; padding: 1rem;">NEWS TITLE</th>
-                                    <th style="text-align: right; padding: 1rem;">DATE</th>
-                                    <th id="news-admin-header" style="text-align: right; padding: 1rem;" class="hidden">ACTIONS</th>
+                                <tr>
+                                    <th>Title</th>
+                                    <th class="ta-r">Date</th>
+                                    <th id="news-admin-header" class="ta-r hidden">Actions</th>
                                 </tr>
                             </thead>
                             <tbody id="news-list"></tbody>
@@ -765,63 +741,61 @@
                     <p class="section-subtitle">Tracked repos announce pushes, pull requests, and releases to IRC.</p>
                 </div>
 
-                <div class="card" style="margin-bottom: 2rem;">
+                <div class="card">
                     <div class="feature-head">
-                        <h3 class="card-title" style="margin: 0;">Recent Activity</h3>
+                        <h3 class="card-title">Recent Activity</h3>
                         <span id="github-feed-state" class="stat-tile__badge mono">--</span>
                     </div>
                     <ul id="github-feed" class="gh-feed" aria-live="polite"></ul>
                 </div>
 
                 <!-- Admin Settings Card -->
-                <div id="github-admin-settings" class="card hidden animate-fade" style="margin-bottom: 2rem; border: 1px solid var(--primary);">
-                    <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 1.5rem;">
-                        <h3 class="card-title" style="margin: 0; color: var(--primary);">Tracker Configuration</h3>
-                        <button onclick="toggleGitHubSettings()" class="btn btn-ghost" style="padding: 0.25rem;">✕</button>
+                <div id="github-admin-settings" class="card hidden animate-fade card--focus">
+                    <div class="card-head">
+                        <h3 class="card-title">Tracker Configuration</h3>
+                        <button onclick="toggleGitHubSettings()" class="btn btn-ghost btn-icon">✕</button>
                     </div>
-                    <div class="grid grid-2" style="margin-bottom: 1.5rem;">
-                        <div>
-                            <label class="card-title" style="font-size: 0.7rem; opacity: 0.7; display: flex; align-items: center; gap: 0.5rem; cursor: pointer;">
-                                <input type="checkbox" id="github-enabled" style="width: auto; margin: 0;">
+                    <div class="form-row">
+                        <label class="check">
+                                <input type="checkbox" id="github-enabled">
                                 Enabled
                             </label>
-                        </div>
-                        <div>
-                            <label class="card-title" style="font-size: 0.7rem; opacity: 0.7;">Poll Interval (Minutes)</label>
-                            <input type="number" id="github-interval" class="btn btn-ghost" style="width: 100%; text-align: left; cursor: text; margin-top: 0.25rem; background: rgba(0,0,0,0.2);">
+                        <div class="field">
+                            <label for="github-interval">Poll every (minutes)</label>
+                            <input type="number" id="github-interval" class="input">
                         </div>
                     </div>
-                    <div style="margin-bottom: 1.5rem;">
-                        <div style="display: flex; align-items: center; gap: 0.5rem;">
-                            <label class="card-title" style="font-size: 0.7rem; opacity: 0.7; margin: 0;">Webhook secret</label>
-                            <button type="button" onclick="toggleGitHubWebhookHelp()" class="btn btn-ghost" title="How to set up GitHub webhooks" aria-label="How to set up GitHub webhooks" style="padding: 0; border-radius: 50%; min-width: 1.4rem; height: 1.4rem; font-size: 0.7rem; line-height: 1;">?</button>
+                    <div class="form-group">
+                        <div class="label-row">
+                            <label class="field-label" for="github-webhook-secret">Webhook secret</label>
+                            <button type="button" onclick="toggleGitHubWebhookHelp()" class="btn btn-ghost btn-help" title="How to set up GitHub webhooks" aria-label="How to set up GitHub webhooks">?</button>
                         </div>
-                        <div style="display: flex; gap: 0.5rem; margin-top: 0.25rem;">
-                            <input type="text" id="github-webhook-secret" autocomplete="off" placeholder="empty = webhooks off" class="btn btn-ghost mono" style="flex: 1; text-align: left; cursor: text; background: rgba(0,0,0,0.2);">
+                        <div class="input-row">
+                            <input type="text" id="github-webhook-secret" autocomplete="off" placeholder="empty = webhooks off" class="input mono">
                             <button type="button" onclick="generateGitHubWebhookSecret()" class="btn btn-ghost">Generate</button>
                         </div>
-                        <div style="font-size: 0.65rem; opacity: 0.6; margin-top: 0.25rem;">Shared by every webhook repo (the same value goes into each GitHub webhook). Empty = webhooks off. Click <span class="mono">?</span> for the setup steps.</div>
+                        <div class="field-hint">Shared by every webhook repo (the same value goes into each GitHub webhook). Empty = webhooks off. Click <span class="mono">?</span> for the setup steps.</div>
                     </div>
-                    <div style="display: flex; gap: 1rem; align-items: center;">
-                        <button onclick="saveGitHubSettings()" class="btn btn-primary" style="padding: 0.6rem 2rem;">Apply Changes</button>
-                        <div id="github-settings-status" class="mono" style="font-size: 0.7rem;"></div>
+                    <div class="form-actions">
+                        <button onclick="saveGitHubSettings()" class="btn btn-primary">Apply Changes</button>
+                        <div id="github-settings-status" class="status-line"></div>
                     </div>
                 </div>
 
                 <!-- Webhook setup help (opened by the ? buttons) -->
-                <div id="github-webhook-help" class="card hidden animate-fade" style="margin-bottom: 2rem; border: 1px solid var(--primary);">
-                    <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 1rem;">
-                        <h3 class="card-title" style="margin: 0; color: var(--primary);">Set up GitHub webhooks</h3>
-                        <button type="button" onclick="toggleGitHubWebhookHelp()" class="btn btn-ghost" style="padding: 0.25rem;" aria-label="Close help">✕</button>
+                <div id="github-webhook-help" class="card hidden animate-fade card--focus">
+                    <div class="card-head">
+                        <h3 class="card-title">Set up GitHub webhooks</h3>
+                        <button type="button" onclick="toggleGitHubWebhookHelp()" class="btn btn-ghost btn-icon" aria-label="Close help">✕</button>
                     </div>
-                    <div style="font-size: 0.8rem; line-height: 1.55;">
-                        <p style="margin: 0 0 0.75rem;">By default the bot <b>polls</b> GitHub every few minutes, and GitHub's events feed can lag (sometimes by hours) and deliver events late. With a <b>webhook</b> GitHub sends each push, pull request, release, etc. to the bot the moment it happens, so announcements are near-instant and in order.</p>
-                        <ol style="margin: 0 0 0.75rem; padding-left: 1.25rem; display: grid; gap: 0.5rem;">
+                    <div class="help-text">
+                        <p>By default the bot <b>polls</b> GitHub every few minutes, and GitHub's events feed can lag (sometimes by hours) and deliver events late. With a <b>webhook</b> GitHub sends each push, pull request, release, etc. to the bot the moment it happens, so announcements are near-instant and in order.</p>
+                        <ol>
                             <li><b>Create the secret.</b> Open <i>Settings</i> (Tracker Configuration) above, make sure <i>Enabled</i> is ticked, click <i>Generate</i> next to "Webhook secret" and press <i>Apply Changes</i>. One secret serves all repos.</li>
                             <li><b>Add the webhook on GitHub.</b> Open the repo → <i>Settings</i> → <i>Webhooks</i> → <i>Add webhook</i>. You need admin rights on that repo.</li>
                             <li><b>Fill in the form:</b>
-                                <ul style="margin: 0.25rem 0 0; padding-left: 1.1rem;">
-                                    <li>Payload URL: <span id="github-webhook-url" class="mono" style="user-select: all;"></span> <span style="opacity: 0.6;">(use your public address if it differs from the one you are browsing)</span></li>
+                                <ul>
+                                    <li>Payload URL: <span id="github-webhook-url" class="mono select-all"></span> <span class="muted">(use your public address if it differs from the one you are browsing)</span></li>
                                     <li>Content type: <span class="mono">application/json</span></li>
                                     <li>Secret: paste the secret from step 1</li>
                                     <li>Events: <i>Let me select individual events</i>, then tick <i>Pushes</i>, <i>Pull requests</i>, <i>Releases</i>, <i>Issues</i>, <i>Branch or tag creation</i> and <i>Branch or tag deletion</i>. Leave <i>Active</i> ticked and click <i>Add webhook</i>.</li>
@@ -830,8 +804,8 @@
                             <li><b>Tell the bot.</b> In "Track a Repo" below, tick <i>Webhook delivery</i> and add the repo, or for a repo already listed click <i>Edit</i> and type <span class="mono">webhook</span> at the delivery prompt (<span class="mono">poll</span> switches it back). Channels and event filters work as before.</li>
                             <li><b>Test it.</b> GitHub sends a "ping" right away: in the webhook's <i>Recent Deliveries</i> tab it should show a green tick. Then push a commit; the line appears in the channel within seconds.</li>
                         </ol>
-                        <p style="margin: 0 0 0.25rem;"><b>If a delivery fails</b> (GitHub → webhook → <i>Recent Deliveries</i> → the delivery → <i>Response</i>):</p>
-                        <ul style="margin: 0 0 0.75rem; padding-left: 1.25rem; display: grid; gap: 0.25rem;">
+                        <p><b>If a delivery fails</b> (GitHub → webhook → <i>Recent Deliveries</i> → the delivery → <i>Response</i>):</p>
+                        <ul>
                             <li><span class="mono">401</span>: the secret on GitHub differs from the one saved here. Paste it again.</li>
                             <li><span class="mono">404</span>: the repo is not tracked here, or is not in webhook mode (check the owner/repo spelling).</li>
                             <li><span class="mono">503</span>: tracker disabled, no secret saved, or the bot is not connected to IRC right now. Use <i>Redeliver</i> once it is back; webhooks are not re-polled.</li>
@@ -839,64 +813,64 @@
                             <li>Timeout or connection error: the dashboard is not reachable from the internet (port forward or reverse proxy needed).</li>
                             <li><span class="mono">204</span> is normal: an event type that is not announced (a pushed tag is announced through the "branch or tag creation" event).</li>
                         </ul>
-                        <p style="margin: 0; opacity: 0.7;">Good to know: a repo uses either polling or a webhook, never both. Webhook repos show <span class="mono">hook</span> instead of the status dot and never appear in the public activity feed (they may be private). Use a TLS reverse proxy (https URL) in front of the dashboard so the payloads are encrypted in transit. For repos you do not own, keep polling.</p>
+                        <p class="muted">Good to know: a repo uses either polling or a webhook, never both. Webhook repos show <span class="mono">hook</span> instead of the status dot and never appear in the public activity feed (they may be private). Use a TLS reverse proxy (https URL) in front of the dashboard so the payloads are encrypted in transit. For repos you do not own, keep polling.</p>
                     </div>
                 </div>
 
                 <!-- Admin Add Repo Card -->
-                <div id="github-admin-add" class="card hidden" style="margin-bottom: 2rem;">
-                    <h3 class="card-title" style="margin-bottom: 1rem;">Track a Repo</h3>
-                    <div class="grid grid-2" style="margin-bottom: 1rem;">
-                        <div>
-                            <label class="card-title" style="font-size: 0.7rem; opacity: 0.7;">Owner</label>
-                            <input type="text" id="github-new-owner" placeholder="anthropics" class="btn btn-ghost" style="width: 100%; text-align: left; cursor: text; margin-top: 0.25rem; background: rgba(0,0,0,0.2);">
+                <div id="github-admin-add" class="card hidden">
+                    <h3 class="card-title form-group">Track a Repo</h3>
+                    <div class="grid grid-2 form-grid">
+                        <div class="field">
+                            <label for="github-new-owner">Owner</label>
+                            <input type="text" id="github-new-owner" placeholder="anthropics" class="input">
                         </div>
-                        <div>
-                            <label class="card-title" style="font-size: 0.7rem; opacity: 0.7;">Repo</label>
-                            <input type="text" id="github-new-repo" placeholder="claude-code" class="btn btn-ghost" style="width: 100%; text-align: left; cursor: text; margin-top: 0.25rem; background: rgba(0,0,0,0.2);">
+                        <div class="field">
+                            <label for="github-new-repo">Repo</label>
+                            <input type="text" id="github-new-repo" placeholder="claude-code" class="input">
                         </div>
                     </div>
-                    <div style="margin-bottom: 1rem;">
-                        <label class="card-title" style="font-size: 0.7rem; opacity: 0.7;">Channels (comma-separated <span class="mono">network:#channel</span> entries)</label>
-                        <input type="text" id="github-new-channels" placeholder="libera:#dev, oftc:#announce" class="btn btn-ghost" style="width: 100%; text-align: left; cursor: text; margin-top: 0.25rem; background: rgba(0,0,0,0.2);">
-                        <div style="font-size: 0.65rem; opacity: 0.6; margin-top: 0.25rem;">The bot joins these live on save if it isn't already there (session join — add them to a network's autojoin list separately if you want it to rejoin on restart).</div>
+                    <div class="field form-group">
+                        <label for="github-new-channels">Channels (comma-separated <span class="mono">network:#channel</span> entries)</label>
+                        <input type="text" id="github-new-channels" placeholder="libera:#dev, oftc:#announce" class="input">
+                        <div class="field-hint">The bot joins these live on save if it isn't already there (session join — add them to a network's autojoin list separately if you want it to rejoin on restart).</div>
                     </div>
-                    <div style="margin-bottom: 1rem;">
-                        <label class="card-title" style="font-size: 0.7rem; opacity: 0.7; display: block; margin-bottom: 0.5rem;">Announce</label>
-                        <label style="margin-right: 1rem; cursor: pointer;"><input type="checkbox" id="github-new-event-push" checked style="width: auto;"> Pushes</label>
-                        <label style="margin-right: 1rem; cursor: pointer;"><input type="checkbox" id="github-new-event-pr" checked style="width: auto;"> Pull Requests</label>
-                        <label style="cursor: pointer;"><input type="checkbox" id="github-new-event-release" checked style="width: auto;"> Releases</label>
+                    <div class="form-group">
+                        <p class="field-label form-label">Announce</p>
+                        <label class="check check--inline"><input type="checkbox" id="github-new-event-push" checked> Pushes</label>
+                        <label class="check check--inline"><input type="checkbox" id="github-new-event-pr" checked> Pull Requests</label>
+                        <label class="check check--inline"><input type="checkbox" id="github-new-event-release" checked> Releases</label>
                     </div>
-                    <div style="margin-bottom: 1rem;">
-                        <label class="card-title" style="font-size: 0.7rem; opacity: 0.7;">Personal Access Token (optional, for private repos)</label>
-                        <input type="password" id="github-new-token" placeholder="leave blank for a public repo" class="btn btn-ghost" style="width: 100%; text-align: left; cursor: text; margin-top: 0.25rem; background: rgba(0,0,0,0.2);">
-                        <div style="font-size: 0.65rem; opacity: 0.6; margin-top: 0.25rem;">A fine-grained, read-only, single-repo token is recommended. Stored encrypted; never shown again.</div>
+                    <div class="field form-group">
+                        <label for="github-new-token">Personal Access Token (optional, for private repos)</label>
+                        <input type="password" id="github-new-token" placeholder="leave blank for a public repo" class="input">
+                        <div class="field-hint">A fine-grained, read-only, single-repo token is recommended. Stored encrypted; never shown again.</div>
                     </div>
-                    <div style="margin-bottom: 1rem;">
-                        <label style="cursor: pointer;"><input type="checkbox" id="github-new-webhook" style="width: auto;"> Webhook delivery (GitHub pushes events instead of the bot polling)</label>
-                        <button type="button" onclick="toggleGitHubWebhookHelp()" class="btn btn-ghost" title="How to set up GitHub webhooks" aria-label="How to set up GitHub webhooks" style="padding: 0; border-radius: 50%; min-width: 1.4rem; height: 1.4rem; font-size: 0.7rem; line-height: 1;">?</button>
+                    <div class="form-group label-row">
+                        <label class="check"><input type="checkbox" id="github-new-webhook"> Webhook delivery (GitHub pushes events instead of the bot polling)</label>
+                        <button type="button" onclick="toggleGitHubWebhookHelp()" class="btn btn-ghost btn-help" title="How to set up GitHub webhooks" aria-label="How to set up GitHub webhooks">?</button>
                     </div>
-                    <div style="display: flex; gap: 1rem; align-items: center;">
-                        <button onclick="addGitHubRepo()" class="btn btn-primary" style="padding: 0.6rem 2rem;">Add Repo</button>
-                        <div id="github-add-status" class="mono" style="font-size: 0.7rem;"></div>
+                    <div class="form-actions">
+                        <button onclick="addGitHubRepo()" class="btn btn-primary">Add Repo</button>
+                        <div id="github-add-status" class="status-line"></div>
                     </div>
                 </div>
 
                 <div class="card">
-                    <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 1.5rem; flex-wrap: wrap; gap: 1rem;">
-                        <h3 class="card-title" style="margin: 0;">Tracked Repos</h3>
-                        <button id="admin-github-settings-btn" onclick="toggleGitHubSettings()" class="btn btn-ghost hidden" style="padding: 0.4rem 0.8rem; font-size: 0.8rem;">Settings</button>
+                    <div class="card-head">
+                        <h3 class="card-title">Tracked Repos</h3>
+                        <button id="admin-github-settings-btn" onclick="toggleGitHubSettings()" class="btn btn-ghost hidden">Settings</button>
                     </div>
-                    <div class="data-table-wrap" style="overflow-x: auto;">
+                    <div class="data-table-wrap">
                         <table class="data-table">
                             <thead>
                                 <tr>
-                                    <th style="text-align: left; padding: 1rem;">REPO</th>
-                                    <th class="gh-admin-col" style="text-align: left; padding: 1rem;">CHANNELS</th>
-                                    <th style="text-align: left; padding: 1rem;">EVENTS</th>
-                                    <th class="gh-admin-col" style="text-align: left; padding: 1rem;">STATUS</th>
-                                    <th class="gh-admin-col" style="text-align: left; padding: 1rem;">TOKEN</th>
-                                    <th id="github-admin-header" style="text-align: right; padding: 1rem;" class="hidden">ACTIONS</th>
+                                    <th>Repo</th>
+                                    <th class="gh-admin-col">Channels</th>
+                                    <th>Events</th>
+                                    <th class="gh-admin-col">Status</th>
+                                    <th class="gh-admin-col">Token</th>
+                                    <th id="github-admin-header" class="ta-r hidden">Actions</th>
                                 </tr>
                             </thead>
                             <tbody id="github-repo-list"></tbody>
@@ -912,55 +886,51 @@
                     <p class="section-subtitle">Followed subreddits announce each new post once, oldest first, to the channels ticked for them.</p>
                 </div>
 
-                <div class="card" style="margin-bottom: 2rem;">
-                    <div class="grid grid-2" style="margin-bottom: 1rem;">
-                        <div>
-                            <label class="card-title" style="font-size: 0.7rem; opacity: 0.7; display: flex; align-items: center; gap: 0.5rem; cursor: pointer;">
-                                <input type="checkbox" id="reddit-enabled" style="width: auto; margin: 0;">
+                <div class="card">
+                    <div class="form-row">
+                        <label class="check">
+                                <input type="checkbox" id="reddit-enabled">
                                 Enabled
                             </label>
+                        <div class="field">
+                            <label for="reddit-interval">Poll every (minutes, min 2)</label>
+                            <input type="number" id="reddit-interval" min="2" class="input">
                         </div>
-                        <div>
-                            <label class="card-title" style="font-size: 0.7rem; opacity: 0.7;" for="reddit-interval">Poll Interval (Minutes, min 2)</label>
-                            <input type="number" id="reddit-interval" min="2" class="btn btn-ghost" style="width: 100%; text-align: left; cursor: text; margin-top: 0.25rem; background: rgba(0,0,0,0.2);">
-                        </div>
-                    </div>
-                    <div style="display: flex; gap: 1rem; align-items: center;">
-                        <button onclick="saveRedditSettings()" class="btn btn-primary" style="padding: 0.6rem 2rem;">Apply Changes</button>
-                        <div id="reddit-settings-status" class="mono" style="font-size: 0.7rem;"></div>
-                    </div>
-                </div>
-
-                <div class="card" style="margin-bottom: 2rem;">
-                    <h3 class="card-title" style="margin-bottom: 1rem;">Follow a Subreddit</h3>
-                    <div style="margin-bottom: 1rem;">
-                        <label class="card-title" style="font-size: 0.7rem; opacity: 0.7;" for="reddit-new-name">Subreddit</label>
-                        <input type="text" id="reddit-new-name" placeholder="golang" class="btn btn-ghost" style="width: 100%; text-align: left; cursor: text; margin-top: 0.25rem; background: rgba(0,0,0,0.2);">
-                    </div>
-                    <div style="margin-bottom: 1rem;">
-                        <label class="card-title" style="font-size: 0.7rem; opacity: 0.7; display: block; margin-bottom: 0.5rem;">Announce in</label>
-                        <div id="reddit-new-channels"></div>
-                    </div>
-                    <div style="margin-bottom: 1rem;">
-                        <label style="cursor: pointer;"><input type="checkbox" id="reddit-new-nsfw" style="width: auto;"> Allow NSFW subreddit</label>
-                    </div>
-                    <div style="display: flex; gap: 1rem; align-items: center;">
-                        <button onclick="addRedditSub()" class="btn btn-primary" style="padding: 0.6rem 2rem;">Follow</button>
-                        <div id="reddit-add-status" class="mono" style="font-size: 0.7rem;"></div>
+                        <button onclick="saveRedditSettings()" class="btn btn-primary">Apply Changes</button>
+                        <div id="reddit-settings-status" class="status-line"></div>
                     </div>
                 </div>
 
                 <div class="card">
-                    <h3 class="card-title" style="margin-bottom: 1.5rem;">Followed Subreddits</h3>
-                    <div class="data-table-wrap" style="overflow-x: auto;">
+                    <h3 class="card-title form-group">Follow a Subreddit</h3>
+                    <div class="field form-group">
+                        <label for="reddit-new-name">Subreddit</label>
+                        <input type="text" id="reddit-new-name" placeholder="golang" class="input">
+                    </div>
+                    <div class="form-group">
+                        <p class="field-label form-label">Announce in</p>
+                        <div id="reddit-new-channels"></div>
+                    </div>
+                    <div class="form-group">
+                        <label class="check check--inline"><input type="checkbox" id="reddit-new-nsfw"> Allow NSFW subreddit</label>
+                    </div>
+                    <div class="form-actions">
+                        <button onclick="addRedditSub()" class="btn btn-primary">Follow</button>
+                        <div id="reddit-add-status" class="status-line"></div>
+                    </div>
+                </div>
+
+                <div class="card">
+                    <h3 class="card-title form-group">Followed Subreddits</h3>
+                    <div class="data-table-wrap">
                         <table class="data-table">
                             <thead>
                                 <tr>
-                                    <th style="text-align: left; padding: 1rem;">SUBREDDIT</th>
-                                    <th style="text-align: left; padding: 1rem;">CHANNELS</th>
-                                    <th style="text-align: left; padding: 1rem;">NSFW</th>
-                                    <th style="text-align: left; padding: 1rem;">STATUS</th>
-                                    <th style="text-align: right; padding: 1rem;">ACTIONS</th>
+                                    <th>Subreddit</th>
+                                    <th>Channels</th>
+                                    <th>NSFW</th>
+                                    <th>Status</th>
+                                    <th class="ta-r">Actions</th>
                                 </tr>
                             </thead>
                             <tbody id="reddit-sub-list"></tbody>
@@ -976,15 +946,12 @@
                     <p class="section-subtitle">Project version history and recent updates from git.</p>
                 </div>
                 <div class="card">
-                    <div style="display: flex; gap: 0.5rem; align-items: center; margin-bottom: 1.5rem;">
-                        <div style="position: absolute; left: 1rem; color: var(--text-muted); pointer-events: none;">
-                            <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"></circle><line x1="21" y1="21" x2="16.65" y2="16.65"></line></svg>
-                        </div>
-                        <input type="text" id="changelog-search" oninput="debounceChangelogSearch()" placeholder="Search commits..." class="btn btn-ghost" style="flex: 1; text-align: left; cursor: text; padding-left: 3rem; background: rgba(0,0,0,0.2); margin-bottom: 0;">
+                    <div class="card-head">
+                        <div class="search"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"></circle><line x1="21" y1="21" x2="16.65" y2="16.65"></line></svg><input type="search" id="changelog-search" oninput="debounceChangelogSearch()" placeholder="Search commits..." aria-label="Search commits" class="input"></div>
                     </div>
-                    <div id="changelog-loading" class="section-subtitle" style="text-align: center; padding: 2rem 0;">Loading changelog...</div>
-                    <div id="changelog-error" class="hidden" style="color: var(--error); font-size: 0.85rem; text-align: center; padding: 2rem 0;" role="alert"></div>
-                    <div id="changelog-list" class="hidden" style="display: flex; flex-direction: column; gap: 1rem;"></div>
+                    <div id="changelog-loading" class="section-subtitle empty">Loading changelog...</div>
+                    <div id="changelog-error" class="hidden text-error empty" role="alert"></div>
+                    <div id="changelog-list" class="hidden changelog-list"></div>
                 </div>
             </section>
 
@@ -999,89 +966,93 @@
                     <button type="button" class="admin-tab" data-admin-tab="irc" role="tab">IRC</button>
                     <button type="button" class="admin-tab" data-admin-tab="users" role="tab">Users</button>
                 </div>
-                <div class="card" data-admin-group="general" style="margin-bottom: 1.5rem;">
-                    <h3 class="card-title" style="margin-top: 0;">Live config reload</h3>
-                    <p style="color: var(--text-muted); font-size: 0.875rem; margin-bottom: 1rem;">Re-read <span class="mono">config/config.yaml</span> into the running process (IRC connection stays up). Logged-in IRC admins receive a NOTICE.</p>
-                    <button type="button" onclick="rehashConfigFromDisk()" class="btn btn-primary" style="padding: 0.5rem 1.25rem;">Rehash from disk</button>
+                <div class="card" data-admin-group="general">
+                    <h3 class="card-title">Live config reload</h3>
+                    <p class="card-desc">Re-read <span class="mono">config/config.yaml</span> into the running bot. IRC stays connected.</p>
+                    <details class="card-more"><summary>Details</summary><p>Logged-in IRC admins receive a NOTICE.</p></details>
+                    <button type="button" onclick="rehashConfigFromDisk()" class="btn btn-primary">Rehash from disk</button>
                 </div>
-                <div class="card" data-admin-group="general" style="margin-bottom: 1.5rem;">
-                    <h3 class="card-title" style="margin-top: 0;">Command Center weather</h3>
-                    <p style="color: var(--text-muted); font-size: 0.875rem; margin-bottom: 1rem;">How often the dashboard refetches the server location forecast (and how long the server caches <span class="mono">/api/weather</span>). Stored in <span class="mono">config/config.yaml</span> as <span class="mono">web.weather_refresh_minutes</span> (1–10080 minutes).</p>
-                    <div style="display: flex; flex-wrap: wrap; gap: 0.75rem; align-items: flex-end; margin-bottom: 0.75rem;">
-                        <div>
-                            <label class="card-title" style="display: block; margin-bottom: 0.25rem;">Refresh interval (minutes)</label>
-                            <input type="number" id="weather-refresh-minutes" class="btn btn-ghost" style="min-width: 8rem; text-align: left; cursor: text; margin: 0;" min="1" max="10080" step="1" aria-label="Weather refresh interval in minutes">
+                <div class="card" data-admin-group="general">
+                    <h3 class="card-title">Command Center weather</h3>
+                    <p class="card-desc">How often the server location forecast is refreshed (1–10080 minutes).</p>
+                    <details class="card-more"><summary>Details</summary><p>Also how long the server caches <span class="mono">/api/weather</span>. Stored in <span class="mono">config/config.yaml</span> as <span class="mono">web.weather_refresh_minutes</span>.</p></details>
+                    <div class="form-row">
+                        <div class="field">
+                            <label for="weather-refresh-minutes">Refresh interval (minutes)</label>
+                            <input type="number" id="weather-refresh-minutes" class="input" min="1" max="10080" step="1" aria-label="Weather refresh interval in minutes">
                         </div>
-                        <button type="button" onclick="saveWeatherSettings()" class="btn btn-primary" style="padding: 0.5rem 1.25rem;">Save</button>
+                        <button type="button" onclick="saveWeatherSettings()" class="btn btn-primary">Save</button>
                     </div>
-                    <p id="weather-settings-status" class="mono" style="font-size: 0.7rem; margin: 0; color: var(--text-muted);"></p>
+                    <p id="weather-settings-status" class="status-line"></p>
                 </div>
-                <div class="card" data-admin-group="general" style="margin-bottom: 1.5rem;">
-                    <h3 class="card-title" style="margin-top: 0;">IRC log retention</h3>
-                    <p style="color: var(--text-muted); font-size: 0.875rem; margin-bottom: 1rem;">How long daily channel logs stay in the active window before rotation to <span class="mono">logs/archive</span>. Saved as <span class="mono">logger.rotation_days</span> in <span class="mono">config/config.yaml</span> (0–3650 days). <strong>Months</strong> and <strong>years</strong> use 30- and 365-day approximations to match the day-based rotator.</p>
-                    <div style="display: flex; flex-wrap: wrap; gap: 0.75rem; align-items: flex-end; margin-bottom: 0.75rem;">
-                        <div>
-                            <label class="card-title" style="display: block; margin-bottom: 0.25rem;">Retention</label>
-                            <input type="number" id="logger-retention-value" class="btn btn-ghost" style="min-width: 5rem; text-align: left; cursor: text; margin: 0;" min="0" step="1" aria-label="IRC log retention amount">
+                <div class="card" data-admin-group="general">
+                    <h3 class="card-title">IRC log retention</h3>
+                    <p class="card-desc">How long daily channel logs stay active before they move to <span class="mono">logs/archive</span> (0–3650 days).</p>
+                    <details class="card-more"><summary>Details</summary><p>Saved as <span class="mono">logger.rotation_days</span> in <span class="mono">config/config.yaml</span>. <strong>Months</strong> and <strong>years</strong> use 30- and 365-day approximations to match the day-based rotator.</p></details>
+                    <div class="form-row">
+                        <div class="field">
+                            <label for="logger-retention-value">Retention</label>
+                            <input type="number" id="logger-retention-value" class="input" min="0" step="1" aria-label="IRC log retention amount">
                         </div>
-                        <div>
-                            <label class="card-title" style="display: block; margin-bottom: 0.25rem;">Unit</label>
-                            <select id="logger-retention-unit" class="btn btn-ghost" style="min-width: 7rem; cursor: pointer; margin: 0;" aria-label="IRC log retention unit">
+                        <div class="field">
+                            <label for="logger-retention-unit">Unit</label>
+                            <select id="logger-retention-unit" class="input" aria-label="IRC log retention unit">
                                 <option value="days">Days</option>
                                 <option value="months">Months</option>
                                 <option value="years">Years</option>
                             </select>
                         </div>
-                        <button type="button" onclick="saveLoggerSettings()" class="btn btn-primary" style="padding: 0.5rem 1.25rem;">Save</button>
+                        <button type="button" onclick="saveLoggerSettings()" class="btn btn-primary">Save</button>
                     </div>
-                    <p id="logger-settings-status" class="mono" style="font-size: 0.7rem; margin: 0; color: var(--text-muted);"></p>
+                    <p id="logger-settings-status" class="status-line"></p>
                 </div>
-                <div class="card" data-admin-group="general" style="margin-bottom: 1.5rem;">
-                    <h3 class="card-title" style="margin-top: 0;">LLM (OpenAI-compatible API)</h3>
-                    <p style="color: var(--text-muted); font-size: 0.875rem; margin-bottom: 1rem;">Base URL and model name used by the IRC bot for <span class="mono">!ask</span>. Stored under <span class="mono">ai.lm_studio_url</span> and <span class="mono">ai.model</span> in <span class="mono">config/config.yaml</span>. Changes apply immediately to the running process. Pick a model from the list (it comes from the server's <span class="mono">/models</span>; ✓ marks the active one), then Save. A <span class="mono">&lt;think&gt;</span> block from reasoning models is removed from answers automatically.</p>
-                    <div style="display: flex; flex-direction: column; gap: 0.75rem; margin-bottom: 0.75rem;">
-                        <div>
-                            <label class="card-title" style="display: block; margin-bottom: 0.25rem;">API base URL</label>
-                            <input type="url" id="ai-lm-studio-url" class="btn btn-ghost" style="width: 100%; max-width: 36rem; text-align: left; cursor: text; margin: 0;" placeholder="http://localhost:1234/v1" autocomplete="off" aria-label="LM Studio or OpenAI-compatible base URL">
+                <div class="card" data-admin-group="general">
+                    <h3 class="card-title">LLM (OpenAI-compatible API)</h3>
+                    <p class="card-desc">Server and model that answer <span class="mono">!ask</span>. Changes apply immediately.</p>
+                    <details class="card-more"><summary>Details</summary><p>Pick a model from the list (it comes from the server's <span class="mono">/models</span>; ✓ marks the active one), then Save. Stored under <span class="mono">ai.lm_studio_url</span> and <span class="mono">ai.model</span> in <span class="mono">config/config.yaml</span>. A <span class="mono">&lt;think&gt;</span> block from reasoning models is removed from answers automatically.</p></details>
+                    <div class="form-stack">
+                        <div class="field">
+                            <label for="ai-lm-studio-url">API base URL</label>
+                            <input type="url" id="ai-lm-studio-url" class="input" placeholder="http://localhost:1234/v1" autocomplete="off" aria-label="LM Studio or OpenAI-compatible base URL">
                         </div>
-                        <div>
-                            <label class="card-title" style="display: block; margin-bottom: 0.25rem;">Model name</label>
-                            <select id="ai-model-select" class="btn btn-ghost" style="width: 100%; max-width: 36rem; text-align: left; cursor: pointer; margin: 0;" onchange="aiModelPicked()" aria-label="LLM model (✓ = active)">
+                        <div class="field">
+                            <label for="ai-model-select">Model name</label>
+                            <select id="ai-model-select" class="input" onchange="aiModelPicked()" aria-label="LLM model (✓ = active)">
                                 <option value="">Loading models from the server...</option>
                             </select>
                         </div>
                     </div>
-                    <div style="display: flex; flex-wrap: wrap; gap: 0.75rem; align-items: center;">
-                        <button type="button" onclick="saveAISettings()" class="btn btn-primary" style="padding: 0.5rem 1.25rem;">Save</button>
-                        <button type="button" onclick="fetchAIModels(true)" class="btn btn-ghost" style="padding: 0.5rem 1.25rem;">Refresh model list</button>
+                    <div class="form-actions">
+                        <button type="button" onclick="saveAISettings()" class="btn btn-primary">Save</button>
+                        <button type="button" onclick="fetchAIModels(true)" class="btn btn-ghost">Refresh model list</button>
                     </div>
-                    <p id="ai-settings-status" class="mono" style="font-size: 0.7rem; margin: 0.5rem 0 0; color: var(--text-muted);"></p>
+                    <p id="ai-settings-status" class="status-line"></p>
                 </div>
-                <div id="irc-networks-wrap" class="card hidden" data-admin-group="irc" style="margin-bottom: 1.5rem;">
+                <div id="irc-networks-wrap" class="card hidden" data-admin-group="irc">
                     <div class="net-head">
                         <div>
-                            <h3 class="card-title" style="margin: 0 0 0.35rem;">IRC networks</h3>
-                            <p class="net-hint" style="margin: 0;">The bot stays connected to every enabled network at once. Changes apply immediately, no restart needed.</p>
+                            <h3 class="card-title">IRC networks</h3>
+                            <p class="net-hint">The bot stays connected to every enabled network at once. Changes apply immediately, no restart needed.</p>
                         </div>
-                        <button type="button" id="irc-net-add-btn" onclick="ircNetworkFormOpen()" class="btn btn-primary" style="padding: 0.5rem 1rem;">+ Add network</button>
+                        <button type="button" id="irc-net-add-btn" onclick="ircNetworkFormOpen()" class="btn btn-primary">+ Add network</button>
                     </div>
-                    <div class="data-table-wrap" style="overflow-x: auto;">
-                        <table class="mono data-table" style="width: 100%; border-collapse: collapse; font-size: 0.85rem;">
+                    <div class="data-table-wrap">
+                        <table class="data-table">
                             <thead>
-                                <tr style="border-bottom: 1px solid var(--glass-border); color: var(--text-muted);">
-                                    <th style="text-align: left; padding: 0.5rem 0.75rem;">Network</th>
-                                    <th style="text-align: left; padding: 0.5rem 0.75rem;">Server</th>
-                                    <th style="text-align: left; padding: 0.5rem 0.75rem;">Nickname</th>
-                                    <th style="text-align: left; padding: 0.5rem 0.75rem;">Login</th>
-                                    <th style="text-align: left; padding: 0.5rem 0.75rem;">Status</th>
-                                    <th style="text-align: center; padding: 0.5rem 0.75rem;">Channels</th>
-                                    <th style="text-align: right; padding: 0.5rem 0.75rem;">Actions</th>
+                                <tr>
+                                    <th>Network</th>
+                                    <th>Server</th>
+                                    <th>Nickname</th>
+                                    <th>Login</th>
+                                    <th>Status</th>
+                                    <th class="ta-c">Channels</th>
+                                    <th class="ta-r">Actions</th>
                                 </tr>
                             </thead>
                             <tbody id="irc-networks-list"></tbody>
                         </table>
                     </div>
-                    <p id="irc-networks-status" class="mono" style="font-size: 0.75rem; margin-top: 0.5rem; color: var(--text-muted);"></p>
+                    <p id="irc-networks-status" class="status-line"></p>
 
                     <form id="irc-net-form" class="net-form hidden" onsubmit="event.preventDefault(); ircNetworkAdd();">
                         <h4 id="irc-net-form-title" class="net-form-title">Add network</h4>
@@ -1090,14 +1061,14 @@
                             <legend>Connection</legend>
                             <div class="net-grid">
                                 <label class="net-field">Name
-                                    <input type="text" id="irc-net-name" class="btn btn-ghost" placeholder="libera" autocomplete="off">
+                                    <input type="text" id="irc-net-name" class="input" placeholder="libera" autocomplete="off">
                                     <small>Short label used across the dashboard. Can't be changed later.</small>
                                 </label>
                                 <label class="net-field">Server
-                                    <input type="text" id="irc-net-server" class="btn btn-ghost" placeholder="irc.libera.chat" autocomplete="off">
+                                    <input type="text" id="irc-net-server" class="input" placeholder="irc.libera.chat" autocomplete="off">
                                 </label>
                                 <label class="net-field">Port
-                                    <input type="number" id="irc-net-port" class="btn btn-ghost" placeholder="6697" value="6697" autocomplete="off">
+                                    <input type="number" id="irc-net-port" class="input" placeholder="6697" value="6697" autocomplete="off">
                                     <small>Usually 6697 with SSL, 6667 without.</small>
                                 </label>
                             </div>
@@ -1109,10 +1080,10 @@
                             <legend>Bot identity</legend>
                             <div class="net-grid">
                                 <label class="net-field">Nickname
-                                    <input type="text" id="irc-net-nick" class="btn btn-ghost" placeholder="MyBot" autocomplete="off">
+                                    <input type="text" id="irc-net-nick" class="input" placeholder="MyBot" autocomplete="off">
                                 </label>
                                 <label class="net-field"><span>Quit message <span class="net-optional">optional</span></span>
-                                    <input type="text" id="irc-net-quit-message" class="btn btn-ghost" placeholder="Default: bot name, version and uptime" autocomplete="off">
+                                    <input type="text" id="irc-net-quit-message" class="input" placeholder="Default: bot name, version and uptime" autocomplete="off">
                                 </label>
                             </div>
                             <label class="net-check"><input type="checkbox" id="irc-net-enabled" checked> Connect to this network <small>uncheck to keep it configured but offline</small></label>
@@ -1121,8 +1092,8 @@
 
                         <fieldset class="net-section">
                             <legend>How the bot logs in</legend>
-                            <label class="net-field" style="max-width: 26rem;">Login method
-                                <select id="irc-net-login" class="btn btn-ghost" onchange="ircNetLoginChanged()">
+                            <label class="net-field net-field--narrow">Login method
+                                <select id="irc-net-login" class="input" onchange="ircNetLoginChanged()">
                                     <option value="none">No login, just connect</option>
                                     <option value="plain">Account + password (SASL)</option>
                                     <option value="external">Client certificate (SASL)</option>
@@ -1131,10 +1102,10 @@
                             <p id="irc-net-login-hint" class="net-hint"></p>
                             <div id="irc-net-login-plain" class="net-grid hidden">
                                 <label class="net-field">Account name
-                                    <input type="text" id="irc-net-sasl-username" class="btn btn-ghost" placeholder="Usually the bot's registered nick" autocomplete="off">
+                                    <input type="text" id="irc-net-sasl-username" class="input" placeholder="Usually the bot's registered nick" autocomplete="off">
                                 </label>
                                 <label class="net-field">Password
-                                    <input type="password" id="irc-net-sasl-password" class="btn btn-ghost" autocomplete="new-password">
+                                    <input type="password" id="irc-net-sasl-password" class="input" autocomplete="new-password">
                                     <small id="irc-net-sasl-password-hint">Stored encrypted, never shown again.</small>
                                 </label>
                             </div>
@@ -1142,20 +1113,20 @@
 
                         <div id="irc-net-account-tools" class="hidden">
                             <input type="hidden" id="irc-auth-network">
-                            <p class="net-form-title" style="font-size: 0.9rem; margin-bottom: 0.25rem;">Account tools</p>
+                            <p class="net-form-title">Account tools</p>
                             <div id="irc-auth-info" class="net-status mono"></div>
                             <details class="net-section net-details">
                                 <summary>Register or identify the nickname (NickServ)</summary>
                                 <p class="net-hint">No account yet? Enter a password (and an email if the network asks for one) and press <b>Register</b>. If you get an email with a code, paste it and press <b>Confirm code</b>. Once registered, the login method above switches to <i>Account + password</i> automatically.</p>
                                 <div class="net-grid">
                                     <label class="net-field">Password
-                                        <input type="password" id="irc-auth-password" class="btn btn-ghost" placeholder="Leave blank to use the saved one" autocomplete="new-password">
+                                        <input type="password" id="irc-auth-password" class="input" placeholder="Leave blank to use the saved one" autocomplete="new-password">
                                     </label>
                                     <label class="net-field"><span>Email <span class="net-optional">register only</span></span>
-                                        <input type="email" id="irc-auth-email" class="btn btn-ghost" placeholder="you@example.com" autocomplete="off">
+                                        <input type="email" id="irc-auth-email" class="input" placeholder="you@example.com" autocomplete="off">
                                     </label>
                                     <label class="net-field">Code from email
-                                        <input type="text" id="irc-auth-code" class="btn btn-ghost" autocomplete="off">
+                                        <input type="text" id="irc-auth-code" class="input" autocomplete="off">
                                     </label>
                                 </div>
                                 <label class="net-check"><input type="checkbox" id="irc-auth-save" checked> Remember the password and identify automatically on connect</label>
@@ -1168,7 +1139,7 @@
                                 </div>
                                 <details class="net-advanced">
                                     <summary>Advanced: registration method</summary>
-                                    <select id="irc-auth-method" class="btn btn-ghost" aria-label="Register method">
+                                    <select id="irc-auth-method" class="input" aria-label="Register method">
                                         <option value="">Automatic (server account registration, else NickServ)</option>
                                         <option value="server">Server: REGISTER &lt;account&gt; &lt;password&gt;</option>
                                         <option value="nickserv">NickServ REGISTER</option>
@@ -1182,12 +1153,12 @@
                                     <button type="button" class="btn btn-ghost" onclick="ircCert('generate')">Generate certificate</button>
                                     <button type="button" class="btn btn-ghost row-action--danger" onclick="ircCert('delete')">Remove certificate</button>
                                 </div>
-                                <label class="net-field" style="margin-top: 0.75rem;">Or paste your own (PEM certificate + private key)
-                                    <textarea id="irc-auth-pem" rows="4" class="mono" placeholder="-----BEGIN CERTIFICATE-----&#10;...&#10;-----BEGIN PRIVATE KEY-----&#10;..."></textarea>
+                                <label class="net-field">Or paste your own (PEM certificate + private key)
+                                    <textarea id="irc-auth-pem" rows="4" class="input mono" placeholder="-----BEGIN CERTIFICATE-----&#10;...&#10;-----BEGIN PRIVATE KEY-----&#10;..."></textarea>
                                 </label>
                                 <div class="net-actions"><button type="button" class="btn btn-ghost" onclick="ircCert('upload')">Upload pasted certificate</button></div>
                             </details>
-                            <div id="irc-auth-replies" class="mono" style="font-size: 0.75rem; white-space: pre-wrap; margin-top: 0.35rem;"></div>
+                            <div id="irc-auth-replies" class="mono net-status"></div>
                         </div>
 
                         <div class="net-actions net-form-footer">
@@ -1196,194 +1167,199 @@
                         </div>
                     </form>
                 </div>
-                <div id="irc-autojoin-wrap" class="card hidden" data-admin-group="irc" style="margin-bottom: 1.5rem;">
-                    <h3 class="card-title" style="margin-top: 0;">Auto-join channels</h3>
-                    <p style="color: var(--text-muted); font-size: 0.875rem; margin-bottom: 0.75rem;">Saved entries live in <span class="mono">config/config.yaml</span> under the selected network's <span class="mono">channels</span> list. <strong>Autoinjoin on connect</strong> controls whether the bot joins the channel on startup and after rehash (you can keep a +k entry without auto-joining). <strong>Session only</strong> joins IRC now and does not write YAML (rejoined in-process if the server reconnects, lost on bot restart). RSS <strong>announce</strong> per row still requires RSS + global <span class="mono">announce_to_irc</span> on the News card.</p>
-                    <div style="display: flex; flex-wrap: wrap; gap: 0.75rem; align-items: flex-end; margin-bottom: 1rem;">
-                        <div>
-                            <label class="card-title" style="display: block; margin-bottom: 0.25rem;">Network</label>
-                            <select id="irc-autojoin-network" class="btn btn-ghost" style="min-width: 8rem; margin: 0;" onchange="ircAutojoinNetworkChange()" aria-label="Network"></select>
+                <div id="irc-autojoin-wrap" class="card hidden" data-admin-group="irc">
+                    <h3 class="card-title">Auto-join channels</h3>
+                    <p class="card-desc">Channels the bot joins on each network, saved or for this session only.</p>
+                    <details class="card-more"><summary>Details</summary><p>Saved entries live in <span class="mono">config/config.yaml</span> under the selected network's <span class="mono">channels</span> list. <strong>Auto-join on connect</strong> controls whether the bot joins the channel on startup and after rehash (you can keep a +k entry without auto-joining). With <strong>Save to config</strong> off the bot joins now and does not write YAML (rejoined in-process if the server reconnects, lost on bot restart). <strong>Announce RSS</strong> per row still requires RSS and the global <span class="mono">announce_to_irc</span> on the News card.</p></details>
+                    <div class="form-row">
+                        <div class="field">
+                            <label for="irc-autojoin-network">Network</label>
+                            <select id="irc-autojoin-network" class="input" onchange="ircAutojoinNetworkChange()" aria-label="Network"></select>
                         </div>
-                        <div>
-                            <label class="card-title" style="display: block; margin-bottom: 0.25rem;">Channel</label>
-                            <input type="text" id="irc-autojoin-name" class="btn btn-ghost" style="min-width: 10rem; text-align: left; cursor: text; margin: 0;" placeholder="#channel" autocomplete="off" aria-label="New channel name">
+                        <div class="field">
+                            <label for="irc-autojoin-name">Channel</label>
+                            <input type="text" id="irc-autojoin-name" class="input" placeholder="#channel" autocomplete="off" aria-label="New channel name">
                         </div>
-                        <div>
-                            <label class="card-title" style="display: block; margin-bottom: 0.25rem;">Key (optional, +k)</label>
-                            <input type="password" id="irc-autojoin-key" class="btn btn-ghost" style="min-width: 8rem; text-align: left; cursor: text; margin: 0;" placeholder="(none)" autocomplete="off" aria-label="Channel key">
+                        <div class="field">
+                            <label for="irc-autojoin-key">Key (optional, +k)</label>
+                            <input type="password" id="irc-autojoin-key" class="input" placeholder="(none)" autocomplete="off" aria-label="Channel key">
                         </div>
-                        <label class="card-title" style="display: flex; align-items: center; gap: 0.35rem; margin: 0; cursor: pointer; font-size: 0.85rem;">
+                        <label class="check">
                             <input type="checkbox" id="irc-autojoin-persist" checked> Save to config
                         </label>
-                        <label class="card-title" style="display: flex; align-items: center; gap: 0.35rem; margin: 0; cursor: pointer; font-size: 0.85rem;" id="irc-autojoin-ajwrap">
-                            <input type="checkbox" id="irc-autojoin-aj" checked> Autoinjoin on connect
+                        <label class="check" id="irc-autojoin-ajwrap">
+                            <input type="checkbox" id="irc-autojoin-aj" checked> Auto-join on connect
                         </label>
-                        <button type="button" onclick="ircAutojoinAdd()" class="btn btn-primary" style="padding: 0.5rem 1rem;">Join / add</button>
+                        <button type="button" onclick="ircAutojoinAdd()" class="btn btn-primary">Join / add</button>
                     </div>
-                    <div class="data-table-wrap" style="overflow-x: auto;">
-                        <table class="mono data-table" style="width: 100%; border-collapse: collapse; font-size: 0.85rem;">
+                    <div class="data-table-wrap">
+                        <table class="data-table">
                             <thead>
-                                <tr style="border-bottom: 1px solid var(--glass-border); color: var(--text-muted);">
-                                    <th style="text-align: left; padding: 0.5rem 0.75rem;">Channel</th>
-                                    <th style="text-align: left; padding: 0.5rem 0.75rem;">Key</th>
-                                    <th style="text-align: center; padding: 0.5rem 0.75rem;" title="If saved in config, join on bot startup and when turning this on">Autoinjoin</th>
-                                    <th style="text-align: center; padding: 0.5rem 0.75rem;" title="Post RSS items to this channel">Announce RSS</th>
-                                    <th style="text-align: right; padding: 0.5rem 0.75rem;">Actions</th>
+                                <tr>
+                                    <th>Channel</th>
+                                    <th>Key</th>
+                                    <th class="ta-c" title="If saved in config, join on bot startup and when turning this on">Auto-join</th>
+                                    <th class="ta-c" title="Post RSS items to this channel">Announce RSS</th>
+                                    <th class="ta-r">Actions</th>
                                 </tr>
                             </thead>
                             <tbody id="irc-autojoin-list"></tbody>
                         </table>
                     </div>
-                    <h4 class="card-title" style="margin: 1.25rem 0 0.5rem; font-size: 0.9rem; color: var(--text-muted);">This session (not in config)</h4>
-                    <div class="data-table-wrap" style="overflow-x: auto;">
-                        <table class="mono data-table" style="width: 100%; border-collapse: collapse; font-size: 0.85rem;">
+                    <h4 class="card-title card-subtitle">This session (not in config)</h4>
+                    <div class="data-table-wrap">
+                        <table class="data-table">
                             <thead>
-                                <tr style="border-bottom: 1px solid var(--glass-border); color: var(--text-muted);">
-                                    <th style="text-align: left; padding: 0.5rem 0.75rem;">Channel</th>
-                                    <th style="text-align: left; padding: 0.5rem 0.75rem;">Key</th>
-                                    <th style="text-align: right; padding: 0.5rem 0.75rem;">Actions</th>
+                                <tr>
+                                    <th>Channel</th>
+                                    <th>Key</th>
+                                    <th class="ta-r">Actions</th>
                                 </tr>
                             </thead>
                             <tbody id="irc-autojoin-session-list"></tbody>
                         </table>
                     </div>
-                    <p id="irc-autojoin-status" class="mono" style="font-size: 0.7rem; margin-top: 0.5rem; color: var(--text-muted);"></p>
+                    <p id="irc-autojoin-status" class="status-line"></p>
                 </div>
-                <div id="irc-config-admins-wrap" class="card hidden" data-admin-group="irc" style="margin-bottom: 1.5rem;">
-                    <h3 class="card-title" style="margin-top: 0;">IRC admin hostmasks</h3>
-                    <p style="color: var(--text-muted); font-size: 0.875rem; margin-bottom: 0.75rem;">Entries are stored in <span class="mono">config/config.yaml</span>: <strong>global</strong> under <span class="mono">admin.admins</span> (admin on every network), or under a specific network's <span class="mono">admins</span> (admin on that network only). Changes are written to disk and applied to the running bot via a full config rehash (logged-in IRC admins get a NOTICE). Masks match <span class="mono">nick!user@host</span> (or <span class="mono">user@host</span>) with <span class="mono">*</span> / <span class="mono">?</span> wildcards and must name a host: nick-only entries like <span class="mono">nick!*@*</span> are refused, since <span class="mono">!admin</span> has no password.</p>
-                    <div style="display: flex; flex-wrap: wrap; gap: 0.75rem; align-items: flex-end; margin-bottom: 1rem;">
-                        <div>
-                            <label class="card-title" style="display: block; margin-bottom: 0.25rem;">Scope</label>
-                            <select id="irc-config-admins-network" class="btn btn-ghost" style="min-width: 10rem; margin: 0;" onchange="ircConfigAdminsNetworkChange()" aria-label="Admin list scope"></select>
+                <div id="irc-config-admins-wrap" class="card hidden" data-admin-group="irc">
+                    <h3 class="card-title">IRC admin hostmasks</h3>
+                    <p class="card-desc">Who may use <span class="mono">!admin</span> in IRC, on every network or on one.</p>
+                    <details class="card-more"><summary>Details</summary><p><strong>Global</strong> entries are stored under <span class="mono">admin.admins</span> in <span class="mono">config/config.yaml</span>, the others under that network's <span class="mono">admins</span>. Changes are written to disk and applied to the running bot via a full config rehash (logged-in IRC admins get a NOTICE). Masks match <span class="mono">nick!user@host</span> (or <span class="mono">user@host</span>) with <span class="mono">*</span> / <span class="mono">?</span> wildcards and must name a host: nick-only entries like <span class="mono">nick!*@*</span> are refused, since <span class="mono">!admin</span> has no password.</p></details>
+                    <div class="form-row">
+                        <div class="field">
+                            <label for="irc-config-admins-network">Scope</label>
+                            <select id="irc-config-admins-network" class="input" onchange="ircConfigAdminsNetworkChange()" aria-label="Admin list scope"></select>
                         </div>
-                        <div style="flex: 1; min-width: 12rem;">
-                            <label class="card-title" style="display: block; margin-bottom: 0.25rem;">Hostmask fragment</label>
-                            <input type="text" id="irc-config-admin-hostmask" class="btn btn-ghost" style="width: 100%; text-align: left; cursor: text; margin: 0;" placeholder="nick!user@host, user@host or *!*@vhost (* and ? wildcards)" autocomplete="off" aria-label="IRC admin hostmask">
+                        <div class="field field--grow">
+                            <label for="irc-config-admin-hostmask">Hostmask fragment</label>
+                            <input type="text" id="irc-config-admin-hostmask" class="input" placeholder="nick!user@host, user@host or *!*@vhost (* and ? wildcards)" autocomplete="off" aria-label="IRC admin hostmask">
                         </div>
-                        <button type="button" onclick="addIRCConfigAdmin()" class="btn btn-primary" style="padding: 0.5rem 1rem;">Add</button>
+                        <button type="button" onclick="addIRCConfigAdmin()" class="btn btn-primary">Add</button>
                     </div>
-                    <div class="data-table-wrap" style="overflow-x: auto;">
-                        <table class="mono data-table" style="width: 100%; border-collapse: collapse; font-size: 0.85rem;">
+                    <div class="data-table-wrap">
+                        <table class="data-table">
                             <thead>
-                                <tr style="border-bottom: 1px solid var(--glass-border); color: var(--text-muted);">
-                                    <th style="text-align: left; padding: 0.5rem 0.75rem;">Hostmask</th>
-                                    <th style="text-align: right; padding: 0.5rem 0.75rem;">Actions</th>
+                                <tr>
+                                    <th>Hostmask</th>
+                                    <th class="ta-r">Actions</th>
                                 </tr>
                             </thead>
                             <tbody id="irc-config-admins-list"></tbody>
                         </table>
                     </div>
-                    <p id="irc-config-admins-status" class="mono" style="font-size: 0.7rem; margin-top: 0.5rem; color: var(--text-muted);"></p>
+                    <p id="irc-config-admins-status" class="status-line"></p>
                 </div>
-                <div id="irc-access-wrap" class="card hidden" data-admin-group="irc" style="margin-bottom: 1.5rem;">
-                    <h3 class="card-title" style="margin-top: 0;">Channel access (auto-op / auto-voice / auto-kick)</h3>
-                    <p style="color: var(--text-muted); font-size: 0.875rem; margin-bottom: 0.75rem;">Applied when a matching user joins the channel; the bot needs channel operator status. Masks are <span class="mono">nick!user@host</span> globs (<span class="mono">*</span>, <span class="mono">?</span>): a bare nick becomes <span class="mono">nick!*@*</span>, <span class="mono">user@host</span> becomes <span class="mono">*!user@host</span>. <strong>Kick</strong> bans the mask (<span class="mono">+b</span>) and kicks; admins are never auto-kicked. Stored per network under <span class="mono">access</span> in <span class="mono">config/config.yaml</span>; IRC admins can also use <span class="mono">!akick</span> / <span class="mono">!aop</span> / <span class="mono">!avoice add|del|list</span> and <span class="mono">!kick</span>.</p>
-                    <div style="display: flex; flex-wrap: wrap; gap: 0.75rem; align-items: flex-end; margin-bottom: 1rem;">
-                        <div>
-                            <label class="card-title" style="display: block; margin-bottom: 0.25rem;">Network</label>
-                            <select id="irc-access-network" class="btn btn-ghost" style="min-width: 9rem; margin: 0;" onchange="fetchIRCAccess()" aria-label="Network"></select>
+                <div id="irc-access-wrap" class="card hidden" data-admin-group="irc">
+                    <h3 class="card-title">Channel access (auto-op / auto-voice / auto-kick)</h3>
+                    <p class="card-desc">Op, voice or kick matching users as they join. The bot needs channel operator status.</p>
+                    <details class="card-more"><summary>Details</summary><p>Masks are <span class="mono">nick!user@host</span> globs (<span class="mono">*</span>, <span class="mono">?</span>): a bare nick becomes <span class="mono">nick!*@*</span>, <span class="mono">user@host</span> becomes <span class="mono">*!user@host</span>. <strong>Kick</strong> bans the mask (<span class="mono">+b</span>) and kicks; admins are never auto-kicked. Stored per network under <span class="mono">access</span> in <span class="mono">config/config.yaml</span>; IRC admins can also use <span class="mono">!akick</span> / <span class="mono">!aop</span> / <span class="mono">!avoice add|del|list</span> and <span class="mono">!kick</span>.</p></details>
+                    <div class="form-row">
+                        <div class="field">
+                            <label for="irc-access-network">Network</label>
+                            <select id="irc-access-network" class="input" onchange="fetchIRCAccess()" aria-label="Network"></select>
                         </div>
-                        <div>
-                            <label class="card-title" style="display: block; margin-bottom: 0.25rem;">Channel</label>
-                            <input type="text" id="irc-access-channel" class="btn btn-ghost" style="width: 9rem; text-align: left; cursor: text; margin: 0;" placeholder="#channel" autocomplete="off" aria-label="Channel">
+                        <div class="field">
+                            <label for="irc-access-channel">Channel</label>
+                            <input type="text" id="irc-access-channel" class="input" placeholder="#channel" autocomplete="off" aria-label="Channel">
                         </div>
-                        <div style="flex: 1; min-width: 11rem;">
-                            <label class="card-title" style="display: block; margin-bottom: 0.25rem;">Mask</label>
-                            <input type="text" id="irc-access-mask" class="btn btn-ghost" style="width: 100%; text-align: left; cursor: text; margin: 0;" placeholder="*!*@host or nick" autocomplete="off" aria-label="Mask">
+                        <div class="field field--grow">
+                            <label for="irc-access-mask">Mask</label>
+                            <input type="text" id="irc-access-mask" class="input" placeholder="*!*@host or nick" autocomplete="off" aria-label="Mask">
                         </div>
-                        <div>
-                            <label class="card-title" style="display: block; margin-bottom: 0.25rem;">Level</label>
-                            <select id="irc-access-level" class="btn btn-ghost" style="margin: 0;" aria-label="Level">
+                        <div class="field">
+                            <label for="irc-access-level">Level</label>
+                            <select id="irc-access-level" class="input" aria-label="Level">
                                 <option value="op">Auto-op</option>
                                 <option value="voice">Auto-voice</option>
                                 <option value="kick">Auto-kick</option>
                             </select>
                         </div>
-                        <div style="flex: 1; min-width: 9rem;">
-                            <label class="card-title" style="display: block; margin-bottom: 0.25rem;">Reason (kick)</label>
-                            <input type="text" id="irc-access-reason" class="btn btn-ghost" style="width: 100%; text-align: left; cursor: text; margin: 0;" placeholder="optional" autocomplete="off" aria-label="Kick reason">
+                        <div class="field field--grow">
+                            <label for="irc-access-reason">Reason (kick)</label>
+                            <input type="text" id="irc-access-reason" class="input" placeholder="optional" autocomplete="off" aria-label="Kick reason">
                         </div>
-                        <button type="button" onclick="addIRCAccess()" class="btn btn-primary" style="padding: 0.5rem 1rem;">Add</button>
+                        <button type="button" onclick="addIRCAccess()" class="btn btn-primary">Add</button>
                     </div>
-                    <div class="data-table-wrap" style="overflow-x: auto;">
-                        <table class="mono data-table" style="width: 100%; border-collapse: collapse; font-size: 0.85rem;">
+                    <div class="data-table-wrap">
+                        <table class="data-table">
                             <thead>
-                                <tr style="border-bottom: 1px solid var(--glass-border); color: var(--text-muted);">
-                                    <th style="text-align: left; padding: 0.5rem 0.75rem;">Channel</th>
-                                    <th style="text-align: left; padding: 0.5rem 0.75rem;">Mask</th>
-                                    <th style="text-align: left; padding: 0.5rem 0.75rem;">Level</th>
-                                    <th style="text-align: left; padding: 0.5rem 0.75rem;">Reason</th>
-                                    <th style="text-align: right; padding: 0.5rem 0.75rem;">Actions</th>
+                                <tr>
+                                    <th>Channel</th>
+                                    <th>Mask</th>
+                                    <th>Level</th>
+                                    <th>Reason</th>
+                                    <th class="ta-r">Actions</th>
                                 </tr>
                             </thead>
                             <tbody id="irc-access-list"></tbody>
                         </table>
                     </div>
-                    <p id="irc-access-status" class="mono" style="font-size: 0.7rem; margin-top: 0.5rem; color: var(--text-muted);"></p>
+                    <p id="irc-access-status" class="status-line"></p>
                 </div>
-                <div id="irc-youtube-wrap" class="card hidden" data-admin-group="irc" style="margin-bottom: 1.5rem;">
-                    <h3 class="card-title" style="margin-top: 0;">YouTube link previews</h3>
-                    <p style="color: var(--text-muted); font-size: 0.875rem; margin-bottom: 0.75rem;">When someone pastes a YouTube link in an enabled channel, the bot replies with the title, length, channel, views, likes and age. Off everywhere by default. Stored per network under <span class="mono">youtube_preview</span> in <span class="mono">config/config.yaml</span>; IRC admins can also use <span class="mono">!youtube on|off [#chan|*]</span>.</p>
-                    <div style="display: flex; flex-wrap: wrap; gap: 0.75rem; align-items: flex-end; margin-bottom: 1rem;">
-                        <div>
-                            <label class="card-title" style="display: block; margin-bottom: 0.25rem;">Network</label>
-                            <select id="irc-youtube-network" class="btn btn-ghost" style="min-width: 9rem; margin: 0;" onchange="fetchIRCYouTube()" aria-label="Network"></select>
+                <div id="irc-youtube-wrap" class="card hidden" data-admin-group="irc">
+                    <h3 class="card-title">YouTube link previews</h3>
+                    <p class="card-desc">Reply to YouTube links with the title, length, channel, views, likes and age. Off by default.</p>
+                    <details class="card-more"><summary>Details</summary><p>Stored per network under <span class="mono">youtube_preview</span> in <span class="mono">config/config.yaml</span>; IRC admins can also use <span class="mono">!youtube on|off [#chan|*]</span>.</p></details>
+                    <div class="form-row">
+                        <div class="field">
+                            <label for="irc-youtube-network">Network</label>
+                            <select id="irc-youtube-network" class="input" onchange="fetchIRCYouTube()" aria-label="Network"></select>
                         </div>
-                        <div>
-                            <label class="card-title" style="display: block; margin-bottom: 0.25rem;">Other channel</label>
-                            <input type="text" id="irc-youtube-channel" class="btn btn-ghost" style="width: 9rem; text-align: left; cursor: text; margin: 0;" placeholder="#channel" autocomplete="off" aria-label="Channel">
+                        <div class="field">
+                            <label for="irc-youtube-channel">Other channel</label>
+                            <input type="text" id="irc-youtube-channel" class="input" placeholder="#channel" autocomplete="off" aria-label="Channel">
                         </div>
-                        <button type="button" onclick="addIRCYouTube()" class="btn btn-primary" style="padding: 0.5rem 1rem;">Enable</button>
+                        <button type="button" onclick="addIRCYouTube()" class="btn btn-primary">Enable</button>
                     </div>
-                    <div id="irc-youtube-list" class="mono" style="display: flex; flex-direction: column; gap: 0.4rem; font-size: 0.85rem;"></div>
-                    <p id="irc-youtube-status" class="mono" style="font-size: 0.7rem; margin-top: 0.5rem; color: var(--text-muted);"></p>
+                    <div id="irc-youtube-list" class="mono form-stack"></div>
+                    <p id="irc-youtube-status" class="status-line"></p>
                 </div>
-                <div id="irc-guard-wrap" class="card hidden" data-admin-group="irc" style="margin-bottom: 1.5rem;">
-                    <h3 class="card-title" style="margin-top: 0;">Channel flood guard</h3>
-                    <p style="color: var(--text-muted); font-size: 0.875rem; margin-bottom: 0.75rem;">Keeps <span class="mono">+l</span> at the member count plus the join allowance, checked every interval (seconds, default 30), so at most that many people get in per interval. The limit is raised at once, lowered only after it has been too high for a while, and never set below <b>Min +l</b> (empty = the network's <span class="mono">guard_settings.min_limit</span>). After the bot (re)joins a channel it removes <span class="mono">+l</span> for a grace period, so users reconnecting after a server restart are never refused. Optional <span class="mono">+m</span> lets only voiced users and above talk. The bot needs ops. Applied on save and every time the bot joins. Stored per network under <span class="mono">guard</span> in <span class="mono">config/config.yaml</span>; IRC admins can also use <span class="mono">!guard [#chan] on [joins]|off</span> (always moderated).</p>
-                    <div style="display: flex; flex-wrap: wrap; gap: 0.75rem; align-items: flex-end; margin-bottom: 1rem;">
-                        <div>
-                            <label class="card-title" style="display: block; margin-bottom: 0.25rem;">Network</label>
-                            <select id="irc-guard-network" class="btn btn-ghost" style="min-width: 9rem; margin: 0;" onchange="fetchIRCGuard(true)" aria-label="Network"></select>
+                <div id="irc-guard-wrap" class="card hidden" data-admin-group="irc">
+                    <h3 class="card-title">Channel flood guard</h3>
+                    <p class="card-desc">Limits how many people can join per interval by keeping <span class="mono">+l</span> just above the member count. The bot needs ops.</p>
+                    <details class="card-more"><summary>Details</summary><p>Keeps <span class="mono">+l</span> at the member count plus the join allowance, checked every interval (seconds, default 30), so at most that many people get in per interval. The limit is raised at once, lowered only after it has been too high for a while, and never set below <b>Min +l</b> (empty = the network's <span class="mono">guard_settings.min_limit</span>). After the bot (re)joins a channel it removes <span class="mono">+l</span> for a grace period, so users reconnecting after a server restart are never refused. Optional <span class="mono">+m</span> lets only voiced users and above talk. The bot needs ops. Applied on save and every time the bot joins. Stored per network under <span class="mono">guard</span> in <span class="mono">config/config.yaml</span>; IRC admins can also use <span class="mono">!guard [#chan] on [joins]|off</span> (always moderated).</p></details>
+                    <div class="form-row">
+                        <div class="field">
+                            <label for="irc-guard-network">Network</label>
+                            <select id="irc-guard-network" class="input" onchange="fetchIRCGuard(true)" aria-label="Network"></select>
                         </div>
-                        <div>
-                            <label class="card-title" style="display: block; margin-bottom: 0.25rem;">Other channel</label>
-                            <input type="text" id="irc-guard-channel" class="btn btn-ghost" style="width: 9rem; text-align: left; cursor: text; margin: 0;" placeholder="#channel" autocomplete="off" aria-label="Channel">
+                        <div class="field">
+                            <label for="irc-guard-channel">Other channel</label>
+                            <input type="text" id="irc-guard-channel" class="input" placeholder="#channel" autocomplete="off" aria-label="Channel">
                         </div>
-                        <button type="button" onclick="addIRCGuard()" class="btn btn-primary" style="padding: 0.5rem 1rem;">Guard</button>
+                        <button type="button" onclick="addIRCGuard()" class="btn btn-primary">Guard</button>
                     </div>
-                    <div style="overflow-x: auto;">
-                        <table class="mono" style="width: 100%; border-collapse: collapse; font-size: 0.85rem;">
+                    <div class="data-table-wrap">
+                        <table class="data-table">
                             <thead>
-                                <tr style="text-align: left; color: var(--text-muted);">
-                                    <th style="padding: 0.5rem 0.75rem;">Channel</th>
-                                    <th style="padding: 0.5rem 0.75rem;">Guard</th>
-                                    <th style="padding: 0.5rem 0.75rem;" title="Joins allowed per interval">Joins</th>
-                                    <th style="padding: 0.5rem 0.75rem;" title="Seconds between +l re-checks (5-600, default 30)">Every (s)</th>
-                                    <th style="padding: 0.5rem 0.75rem;" title="Lowest +l ever set on this channel (empty = network default, guard_settings.min_limit)">Min +l</th>
-                                    <th style="padding: 0.5rem 0.75rem;" title="Moderate: only voiced users and above can talk">+m</th>
+                                <tr>
+                                    <th>Channel</th>
+                                    <th>Guard</th>
+                                    <th title="Joins allowed per interval">Joins</th>
+                                    <th title="Seconds between +l re-checks (5-600, default 30)">Every (s)</th>
+                                    <th title="Lowest +l ever set on this channel (empty = network default, guard_settings.min_limit)">Min +l</th>
+                                    <th title="Moderate: only voiced users and above can talk">+m</th>
                                 </tr>
                             </thead>
                             <tbody id="irc-guard-list" data-keep-edits></tbody>
                         </table>
                     </div>
-                    <p id="irc-guard-status" class="mono" style="font-size: 0.7rem; margin-top: 0.5rem; color: var(--text-muted);"></p>
+                    <p id="irc-guard-status" class="status-line"></p>
                 </div>
                 <div class="card" data-admin-group="users">
-                    <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 1.5rem;">
-                        <h3 class="card-title" style="margin: 0;">Authorized Users</h3>
-                        <button onclick="showAddUser()" class="btn btn-primary" style="padding: 0.4rem 0.8rem;">+ New Admin</button>
+                    <div class="card-head">
+                        <h3 class="card-title">Authorized Users</h3>
+                        <button onclick="showAddUser()" class="btn btn-primary">+ New Admin</button>
                     </div>
-                    <div class="data-table-wrap" style="overflow-x: auto;">
-                         <table style="width: 100%; border-collapse: collapse; font-size: 0.85rem;" class="mono data-table">
+                    <div class="data-table-wrap">
+                         <table class="data-table">
                             <thead>
-                                <tr style="border-bottom: 1px solid var(--glass-border); color: var(--text-muted);">
-                                    <th style="text-align: left; padding: 1rem;">ID</th>
-                                    <th style="text-align: left; padding: 1rem;">Username</th>
-                                    <th style="text-align: left; padding: 1rem;">Role</th>
-                                    <th style="text-align: left; padding: 1rem;">Last login</th>
-                                    <th style="text-align: right; padding: 1rem;">Actions</th>
+                                <tr>
+                                    <th>ID</th>
+                                    <th>Username</th>
+                                    <th>Role</th>
+                                    <th>Last login</th>
+                                    <th class="ta-r">Actions</th>
                                 </tr>
                             </thead>
                             <tbody id="users-list"></tbody>
@@ -1396,8 +1372,8 @@
     </div>
 
     <!-- Modals -->
-    <div id="modal-overlay" class="hidden" style="position: fixed; inset: 0; background: rgba(0,0,0,0.8); backdrop-filter: blur(8px); z-index: 200; display: flex; align-items: center; justify-content: center;">
-        
+    <div id="modal-overlay" class="hidden">
+
         <!-- Login Modal -->
         <form id="login-modal" class="card auth-card hidden animate-fade" role="dialog" aria-modal="true" aria-labelledby="login-title" novalidate onsubmit="login(event); return false;">
             <div class="auth-badge" aria-hidden="true">
@@ -1432,46 +1408,46 @@
         </form>
 
         <!-- Add User Modal -->
-        <div id="adduser-modal" class="card hidden animate-fade" style="width: 100%; max-width: 400px; padding: 2.5rem;">
-            <h2 style="font-size: 1.5rem; margin-bottom: 0.5rem; color: var(--accent);">New Administrator</h2>
-            <div style="margin-bottom: 1rem;">
-                <label class="card-title">Username</label>
-                <input type="text" id="add-username" class="btn btn-ghost" style="width: 100%; text-align: left; cursor: text; margin-top: 0.5rem;">
+        <div id="adduser-modal" class="card hidden animate-fade auth-card">
+            <h2 class="auth-title">New Administrator</h2>
+            <div class="field form-group">
+                <label for="add-username">Username</label>
+                <input type="text" id="add-username" class="input">
             </div>
-            <div style="margin-bottom: 1.5rem;">
-                <label class="card-title">Initial Password</label>
-                <input type="password" id="add-password" class="btn btn-ghost" style="width: 100%; text-align: left; cursor: text; margin-top: 0.5rem;">
+            <div class="field form-group">
+                <label for="add-password">Initial Password</label>
+                <input type="password" id="add-password" class="input">
             </div>
-            <div id="add-error" style="color: var(--error); font-size: 0.75rem; margin-bottom: 1rem;" class="hidden"></div>
-            <button onclick="addUser()" class="btn btn-primary w-full" style="justify-content: center; margin-bottom: 0.5rem;">Create User</button>
-            <button onclick="hideAddUser()" class="btn btn-ghost w-full" style="justify-content: center;">Cancel</button>
+            <div id="add-error" class="hidden auth-error"></div>
+            <button onclick="addUser()" class="btn btn-primary w-full">Create User</button>
+            <button onclick="hideAddUser()" class="btn btn-ghost w-full">Cancel</button>
         </div>
 
         <!-- Add Programmer TODO (staff) -->
-        <div id="progtodo-add-modal" class="card hidden animate-fade" style="width: 100%; max-width: 440px; padding: 2.5rem;">
-            <h2 style="font-size: 1.5rem; margin-bottom: 0.5rem;">Add TODO</h2>
-            <p style="color: var(--text-muted); font-size: 0.875rem; margin-bottom: 1.25rem;">Creates a backlog entry attributed to your dashboard account.</p>
-            <div style="margin-bottom: 1rem;">
-                <label class="card-title">Summary</label>
-                <textarea id="progtodo-add-body" class="btn btn-ghost" style="width: 100%; min-height: 5rem; text-align: left; cursor: text; margin-top: 0.5rem; resize: vertical;" rows="4"></textarea>
+        <div id="progtodo-add-modal" class="card hidden animate-fade auth-card">
+            <h2 class="auth-title">Add TODO</h2>
+            <p class="auth-sub">Creates a backlog entry attributed to your dashboard account.</p>
+            <div class="field form-group">
+                <label for="progtodo-add-body">Summary</label>
+                <textarea id="progtodo-add-body" class="input" rows="4"></textarea>
             </div>
-            <div style="margin-bottom: 1rem;">
-                <label class="card-title">Urgency</label>
-                <select id="progtodo-add-importance" class="btn btn-ghost" style="width: 100%; text-align: left; cursor: pointer; margin-top: 0.5rem;">
+            <div class="field form-group">
+                <label for="progtodo-add-importance">Urgency</label>
+                <select id="progtodo-add-importance" class="input">
                     <option value="low">low</option>
                     <option value="medium" selected>medium</option>
                     <option value="high">high</option>
                 </select>
             </div>
-            <div style="margin-bottom: 1.25rem;">
-                <label style="display: flex; align-items: center; gap: 0.5rem; cursor: pointer; font-size: 0.875rem; color: var(--text-muted);">
+            <div class="form-group">
+                <label class="check">
                     <input type="checkbox" id="progtodo-add-admin-only">
                     Staff-only (not shown on the public list)
                 </label>
             </div>
-            <div id="progtodo-add-error" style="color: var(--error); font-size: 0.75rem; margin-bottom: 1rem;" class="hidden" role="alert"></div>
-            <button type="button" onclick="submitAddProgrammerTodo()" class="btn btn-primary w-full" style="justify-content: center; margin-bottom: 0.5rem;">Add entry</button>
-            <button type="button" onclick="hideAddProgrammerTodo()" class="btn btn-ghost w-full" style="justify-content: center;">Cancel</button>
+            <div id="progtodo-add-error" class="hidden auth-error" role="alert"></div>
+            <button type="button" onclick="submitAddProgrammerTodo()" class="btn btn-primary w-full">Add entry</button>
+            <button type="button" onclick="hideAddProgrammerTodo()" class="btn btn-ghost w-full">Cancel</button>
         </div>
 
         <!-- Force Password Change Modal -->
@@ -1490,15 +1466,12 @@
             <button type="submit" class="btn btn-primary auth-submit">Update password</button>
         </form>
 
-        <div id="upload-detail-modal" class="card hidden animate-fade" style="width: 100%; max-width: 520px; padding: 2rem; max-height: 90vh; overflow-y: auto;">
-            <h2 class="card-title" style="margin-bottom: 1rem;">Paste / file detail</h2>
-            <div id="upload-detail-body" style="font-size: 0.85rem; line-height: 1.5;"></div>
+        <div id="upload-detail-modal" class="card hidden animate-fade auth-card auth-card--wide">
+            <h2 class="card-title form-group">Paste / file detail</h2>
+            <div id="upload-detail-body"></div>
             <div id="upload-detail-actions" class="row-action-group"></div>
-            <button type="button" onclick="hideUploadDetail()" class="btn btn-ghost w-full" style="margin-top: 1rem;">Close</button>
+            <button type="button" onclick="hideUploadDetail()" class="btn btn-ghost w-full">Close</button>
         </div>
     </div>
-
-    <script src="https://unpkg.com/lucide@0.468.0/dist/umd/lucide.min.js" crossorigin="anonymous"></script>
-    <script src="/static/app.js"></script>
 </body>
 </html>
