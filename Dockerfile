@@ -2,7 +2,7 @@
 # Builder always runs on the host arch (BUILDPLATFORM) and cross-compiles to TARGETARCH
 # so `go` never runs under QEMU (avoids crashes on Apple Silicon + buildx).
 
-FROM --platform=$BUILDPLATFORM golang:1.26.2-bookworm AS builder
+FROM --platform=$BUILDPLATFORM golang:1.27.5-bookworm AS builder
 ARG TARGETOS=linux
 ARG TARGETARCH
 ARG TARGETVARIANT
