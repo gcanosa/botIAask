@@ -40,6 +40,7 @@ type Settings struct {
 	Events  float64       // how often random events happen, 0 = never
 	Board   time.Duration // scoreboard announcement interval, 0 = never
 	How     string        // how to join, e.g. "/msg bot !lurk join <class>"
+	Help    string        // how to get the rules, e.g. "/msg bot !lurk help"
 	Greet   bool          // tell newcomers how to join (NOTICE, once a day)
 }
 
@@ -331,8 +332,8 @@ func (g *Game) Arrive(nick string) bool {
 	key := ircfold.Nick(nick)
 	if _, done := g.greeted.Get(key); g.set.Greet && !done && len(g.out) < 10 {
 		g.greeted.Put(key, true)
-		g.say(nick, fmt.Sprintf("%sWelcome! This channel is an idle RPG: the less you say, the stronger you get. Start with %s",
-			badge("⚔ LURKQUEST", yellow), bold(g.set.How)))
+		g.say(nick, fmt.Sprintf("%sWelcome! This channel is an idle RPG: the less you say, the stronger you get. Start with %s · Rules: %s",
+			badge("⚔ LURKQUEST", yellow), bold(g.set.How), bold(g.set.Help)))
 	}
 	return false
 }
@@ -547,20 +548,21 @@ func (g *Game) fight(p, foe *Player) {
 type event struct {
 	name   string
 	perDay float64           // per online hero and game day
+	help   string            // for players; the percentages are those used by run
 	run    func(*Game) error // says why when it can't happen now
 }
 
 var errAlone = errors.New("not enough heroes online")
 
 var events = []event{
-	{"blessing", 0.6, func(g *Game) error {
+	{"blessing", 0.6, "good luck for one hero, next level 5-12% closer", func(g *Game) error {
 		return g.omen("☘ BLESSING", green, blessings, -g.between(5, 12))
 	}},
-	{"curse", 0.4, func(g *Game) error {
+	{"curse", 0.4, "bad luck for one hero, next level 5-12% further away", func(g *Game) error {
 		return g.omen("☄ CURSE", red, curses, g.between(5, 12))
 	}},
-	{"fate", 0.1, (*Game).fate},
-	{"duel", 0.5, func(g *Game) error {
+	{"fate", 0.1, "rare and big: 10-60% closer, or one time in five 10-50% further away", (*Game).fate},
+	{"duel", 0.5, "one hero attacks another: 5-25% closer when it wins, 4-15% further away when it loses", func(g *Game) error {
 		p := g.anyone()
 		if p == nil || g.rival(p) == nil {
 			return errAlone
@@ -568,7 +570,7 @@ var events = []event{
 		g.fight(p, g.rival(p))
 		return nil
 	}},
-	{"monster", 0.3, func(g *Game) error {
+	{"monster", 0.3, "one hero fights a creature: 10% closer when it wins, 6% further away when it loses", func(g *Game) error {
 		p := g.anyone()
 		if p == nil {
 			return errAlone
@@ -576,9 +578,9 @@ var events = []event{
 		g.fight(p, nil)
 		return nil
 	}},
-	{"raid", 0.15, (*Game).raid},
-	{"side", 0.3, (*Game).sides},
-	{"quest", 0.2, (*Game).startQuest},
+	{"raid", 0.15, "two teams of 2-3 heroes fight: winners 15% closer, losers 8% further away", (*Game).raid},
+	{"side", 0.3, "the light helps its heroes by 5-10%; the shadow lets its own swap for better gear, or makes them pay 1-5%", (*Game).sides},
+	{"quest", 0.2, "2-4 heroes of level 5 or more must keep silent until the time is up: 20% closer. If one of them is fined, everybody online pays", (*Game).startQuest},
 }
 
 // EventNames lists what Trigger accepts.

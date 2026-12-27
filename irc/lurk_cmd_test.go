@@ -77,7 +77,7 @@ func TestLurkChannelControl(t *testing.T) {
 		t.Fatalf("no +mnt: %v", out.all())
 	}
 	fire(n, "carol!u@h", "JOIN", "#idle")
-	waitFor(t, "greeting", has(out, "NOTICE carol", "Welcome"))
+	waitFor(t, "greeting", has(out, "NOTICE carol", "Welcome", "/msg bot !lurk help"))
 
 	// Joining works from a private message, and the hero gets voice.
 	fire(n, "carol!u@h", "PRIVMSG", "bot", "!lurk join Quiet Ranger")
@@ -94,6 +94,11 @@ func TestLurkChannelControl(t *testing.T) {
 	}
 	fire(n, "carol!u@h", "PRIVMSG", "#idle", "!lurk top")
 	waitFor(t, "scoreboard", has(out, "PRIVMSG #idle", "HALL OF LURKERS"))
+	fire(n, "carol!u@h", "PRIVMSG", "#idle", "!lurk help events") // long: only for who asked
+	waitFor(t, "event help", has(out, "NOTICE carol", "quest", "keep silent"))
+	if has(out, "PRIVMSG #idle", "keep silent")() {
+		t.Fatal("the long help went to the channel")
+	}
 
 	// A foreign topic is put back at the next upkeep, not before.
 	topics := count(out, "TOPIC")

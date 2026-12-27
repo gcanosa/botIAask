@@ -325,3 +325,24 @@ func TestOutage(t *testing.T) {
 		t.Fatal("hand-over ignored")
 	}
 }
+
+func TestRules(t *testing.T) {
+	g := quiet(t)
+	if r := g.Rules("!lurk", ""); len(r) != 3 || !strings.Contains(r[2], "!lurk help events") {
+		t.Fatalf("basics: %q", r)
+	}
+	all := g.Rules("!lurk", "Events")
+	if len(all) != 1+len(events) || !strings.Contains(all[0], "switched off") { // quiet: Events is 0
+		t.Fatalf("events: %q", all)
+	}
+	for _, e := range events {
+		if r := g.Rules("!lurk", e.name); len(r) != 1 || !strings.Contains(r[0], e.name) || e.help == "" {
+			t.Fatalf("%s: %q", e.name, r)
+		}
+	}
+	for _, l := range append(all, append(g.Rules("!lurk", "fights"), g.Rules("!lurk", "")...)...) {
+		if len(l) > 400 {
+			t.Fatalf("%d bytes do not fit in one IRC line: %s", len(l), l)
+		}
+	}
+}

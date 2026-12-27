@@ -94,6 +94,7 @@ func (b *Bot) lurkSettings(nc config.IRCNetworkConfig, c config.ChannelGame) lur
 		Events:  float64(c.Events) / 100,
 		Board:   time.Duration(c.Board) * time.Hour,
 		How:     fmt.Sprintf("/msg %s %slurk join <class>", nc.Nickname, b.pfx()),
+		Help:    fmt.Sprintf("/msg %s %slurk help", nc.Nickname, b.pfx()),
 		Greet:   !c.Guest,
 	}
 }
@@ -594,8 +595,12 @@ func (b *ircNetwork) handleLurkCommand(target, sender string, args []string) {
 	case "side":
 		reply(run.game.SetSide(sender, arg))
 	case "help":
-		for _, l := range run.game.Rules(b.pfx() + "lurk") {
-			say(l)
+		for _, l := range run.game.Rules(b.pfx()+"lurk", arg) {
+			if arg != "" && ircChannelTarget(target) { // long: not for the whole channel
+				b.sendNotice(sender, b.sanitize(l))
+			} else {
+				say(l)
+			}
 		}
 	case "":
 		s, err := run.game.Status(sender)

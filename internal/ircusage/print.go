@@ -65,7 +65,7 @@ var userLines = []line{
 	{cmd: "!lurk [nick]", desc: "Your hero, or somebody else's: level, progress, gear total, duels"},
 	{cmd: "!lurk top|quest|gear [nick]", desc: "Scoreboard, the running quest, or what a hero wears"},
 	{cmd: "!lurk side light|grey|shadow", desc: "Light: +10% power; shadow: -10% power, more critical hits, steals gear"},
-	{cmd: "!lurk help", desc: "The rules of the game"},
+	{cmd: "!lurk help [events|fights]", desc: "The rules of the game; events (blessing, curse, duel, raid, quest, ...) or fights and sides in detail"},
 	{cmd: "!todo ...", desc: "add <text> (public web) | list | del <id> | private <text> (admins: staff-only)"},
 	{cmd: "!help", desc: "Short command list in the channel"},
 }

@@ -194,10 +194,35 @@ func (g *Game) Topic() string {
 	return t + " · Play: " + g.set.How
 }
 
-// Rules explains the game in a few lines.
-func (g *Game) Rules(cmd string) []string {
+// Rules explains the game in a few lines. topic is "" for the basics, "events", "fights" (and
+// sides) or the name of one event.
+func (g *Game) Rules(cmd, topic string) []string {
 	g.mu.Lock()
 	defer g.mu.Unlock()
+	topic = strings.ToLower(topic)
+	var out []string
+	for _, e := range events {
+		if topic == "events" || topic == e.name {
+			out = append(out, paint(purple, e.name)+": "+e.help+".")
+		}
+	}
+	switch {
+	case topic == "events":
+		head := badge("✦ EVENTS", purple) + "They happen by themselves to heroes who are online. Percentages are of the time left to the next level."
+		if g.set.Events == 0 {
+			head += " Random events are switched off here."
+		}
+		return append([]string{head}, out...)
+	case len(out) > 0:
+		return out
+	case topic == "fights" || topic == "sides":
+		return []string{
+			badge("⚔ FIGHTS", purple) + "Your power is 1 + level + gear. Both sides roll up to their power and the higher roll wins, so a weak hero can be lucky: [12/30] is a roll of 12 with power 30.",
+			"Only the attacker gains or loses time, more against a high level. A winner can land a critical hit (the loser falls back 5-20%) or, from level 10, swap an item for a better one. Level-ups often start a fight, from level 10 always.",
+			fmt.Sprintf("%s light: +10%% power, small boosts, 1%% critical hits · grey: 3%% critical hits · shadow: -10%% power, 5%% critical hits, may swap for better gear. Choose with %s",
+				bold("Sides:"), bold(cmd+" side light|grey|shadow")),
+		}
+	}
 	fines := "Talking, leaving, quitting and changing nick push your next level away."
 	if g.set.Penalty == 0 {
 		fines = "Talking costs nothing here."
@@ -206,7 +231,7 @@ func (g *Game) Rules(cmd string) []string {
 		badge("⚔ LURKQUEST", yellow) + "Stay in the channel and your hero levels up, finds gear, duels and goes on quests by itself. " + fines + " Your hero belongs to the nick you join with.",
 		fmt.Sprintf("%s join <class> · %s [nick] hero · %s top · %s gear [nick] · %s quest · %s side light|grey|shadow",
 			bold(cmd), bold(cmd), bold(cmd), bold(cmd), bold(cmd), bold(cmd)),
-		fmt.Sprintf("First level in %s, each one takes 15%% longer.", g.dur(need(0))),
+		fmt.Sprintf("First level in %s, each one takes 15%% longer. More: %s · %s", g.dur(need(0)), bold(cmd+" help events"), bold(cmd+" help fights")),
 	}
 }
 
