@@ -23,6 +23,7 @@ import (
 	"botIAask/internal/guard"
 	"botIAask/internal/sysinfo"
 	"botIAask/logger"
+	"botIAask/lurkquest"
 	"botIAask/meta"
 	"botIAask/progtodo"
 	"botIAask/rss"
@@ -111,6 +112,12 @@ type Bot struct {
 	// adminSessionKey(network, nick). Guarded by ghTokenMu, not loginsMu — unrelated state.
 	pendingGHTokens map[string]pendingGHTokenRequest
 	ghTokenMu       sync.Mutex
+
+	// Channel games (lurk_cmd.go): the store, and every game loaded so far. They live here and not
+	// on ircNetwork so that a reconnect keeps them.
+	gamesStore *lurkquest.Store
+	games      map[gameKey]*lurkquest.Game
+	gamesMu    sync.Mutex
 
 	rehashHook   func(source string) error
 	rehashHookMu sync.Mutex
@@ -744,7 +751,7 @@ func (b *ircNetwork) handleCommand(target, message, sender, source string) {
 		// !kick, and !akick / !aop / !avoice (channel access lists in config, applied on JOIN)
 		if f := strings.Fields(message); len(f) > 0 && strings.HasPrefix(f[0], b.pfx()) {
 			cmd := strings.TrimPrefix(f[0], b.pfx())
-			if _, isAccess := accessCmds[cmd]; isAccess || cmd == "kick" || cmd == "topic" || cmd == "guard" || cmd == "youtube" || cmd == "reddit" {
+			if _, isAccess := accessCmds[cmd]; isAccess || cmd == "kick" || cmd == "topic" || cmd == "guard" || cmd == "youtube" || cmd == "reddit" || cmd == "game" {
 				if b.tracker != nil {
 					b.tracker.LogAdminCommand(b.name)
 				}
@@ -759,6 +766,8 @@ func (b *ircNetwork) handleCommand(target, message, sender, source string) {
 					b.handleYouTubeCommand(target, f[1:])
 				case "reddit":
 					b.handleRedditCommand(target, sender, f[1:])
+				case "game":
+					b.handleGameCommand(target, f[1:])
 				default:
 					b.handleAccessCommand(target, sender, cmd, f[1:])
 				}
@@ -807,7 +816,7 @@ func (b *ircNetwork) handleCommand(target, message, sender, source string) {
 	} else if isAdmin {
 		// Log failed attempts to use admin commands without session
 		if strings.HasPrefix(message, b.pfx()) {
-			adminCmds := []string{"join", "part", "ignore", "unignore", "stats", "say", "quit", "rehash", "op", "deop", "voice", "devoice", "kick", "topic", "guard", "youtube", "akick", "aop", "avoice"}
+			adminCmds := []string{"join", "part", "ignore", "unignore", "stats", "say", "quit", "rehash", "op", "deop", "voice", "devoice", "kick", "topic", "guard", "youtube", "game", "akick", "aop", "avoice"}
 			parts := strings.Fields(message)
 			if len(parts) > 0 {
 				cmd := strings.TrimPrefix(parts[0], b.pfx())
@@ -856,6 +865,15 @@ func (b *ircNetwork) handleCommand(target, message, sender, source string) {
 			return
 		}
 		b.handleTimePlaceCommand(target, sender, strings.Join(f[1:], " "))
+		return
+	}
+
+	// Handle !lurk (LurkQuest, the idle RPG of channels where an admin switched it on)
+	if f := strings.Fields(message); len(f) > 0 && f[0] == b.pfx()+"lurk" {
+		if b.rateLimited(target, sender) {
+			return
+		}
+		b.handleLurkCommand(target, sender, f[1:])
 		return
 	}
 

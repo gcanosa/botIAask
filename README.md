@@ -8,6 +8,7 @@
 - **AI-Powered Responses**: Ask questions directly to an AI model using `!ask`.
 - **RSS & news**: Configurable feeds; optional IRC announcements and per-channel toggles.
 - **GitHub Activity Tracking**: Announce pushes, pull requests, releases, issues, and branch/tag creation or deletion from tracked repos to any number of networks/channels, including private repos via an encrypted-at-rest access token. Each announcement tag carries the natural GitHub identifier (`[PUSH abcd123]`, `[PR #42]`, `[RELEASE v1.0]`, `[ISSUE #7]`, `[BRANCH name]`), and links are auto-shortened. Polled by default, or near-instant and in order through GitHub webhooks (see [GitHub Webhooks](#github-webhooks-instant-in-order-announcements)). Manage repos from the web dashboard or via `!gh list/add/del/search` in IRC.
+- **LurkQuest**: An idle RPG for IRC channels: stay connected, keep quiet, level up. Switched on per channel, each with its own settings and heroes; in its channel the bot can run the topic, modes and voices. The dashboard has a LurkQuest panel for admins: stats, scoreboard, recent events, editing heroes and the settings of every channel.
 - **Rate Limiting**: Intelligent command throttling to prevent spam.
 - **Log Rotation**: Automatic multi-day log management for all channels.
 
@@ -111,6 +112,8 @@ Command **prefix** (default `!`) and the AI trigger name (default `ask`) are set
 | `!crypto` | Crypto market view. |
 | `!reminder` | `add <note>`, `del <id>`, or `list` (per-user reminders). |
 | `!chanstats [#chan] [days]` | Channel activity from the daily logs: a colored 24-hour busy-hours bar (`00h`–`24h`, bot local time), busiest/quietest hour, peak weekday and top 5 talkers. Defaults to the current channel and 7 days (max 30); only reads plain `logs/*.log`, not archived `.gz`. |
+| `!lurk join <class>` / `!lurk [nick]` | LurkQuest: create your hero in a game channel, or show one. Also works by private message. |
+| `!lurk top\|quest\|gear\|side\|help` | Scoreboard, running quest, gear, light/grey/shadow side, and the rules. |
 | `!help [command]` | Alphabetical list of commands; `!help <command>` (e.g. `!help gh`) shows its usage lines and a short explanation. |
 
 ### Admin Commands
@@ -132,6 +135,8 @@ Command **prefix** (default `!`) and the AI trigger name (default `ask`) are set
 | `!ticket pending` | Lists pending paste/file tickets. |
 | `!ticket approve <ID>` | Approves a ticket (paste or file). |
 | `!ticket cancel <ID>` | Cancels a ticket. |
+| `!game [#chan] on [setting=value ...]` / `off` | Runs LurkQuest in a channel: `speed`, `penalty`, `events` (percent, 0 = off), `board` (hours between scoreboards), `guest=yes` (leave topic, modes and other commands alone). Off keeps settings and progress. |
+| `!game list` / `event <name>` / `del <nick>` / `reset yes` | Lists the games, makes an event happen, deletes a hero, or starts the channel's realm over. |
 | `!gh list` | Lists tracked GitHub repos (channels, event filter, token state). |
 | `!gh add <owner>/<repo> [net:#chan ...] [--private]` | Tracks a repo. `--private` prompts for a PAT via PM, and only over a connection the server confirms is encrypted. |
 | `!gh del <owner>/<repo>` | Stops tracking a repo. |

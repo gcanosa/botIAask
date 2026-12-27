@@ -49,6 +49,83 @@ type IRCNetworkConfig struct {
 	Guard []ChannelGuard `yaml:"guard,omitempty"`
 	// GuardSettings tunes how the guard moves +l (grace after a (re)join, floor, lowering).
 	GuardSettings GuardSettings `yaml:"guard_settings,omitempty"`
+	// Games lists the channels that run LurkQuest, the idle RPG (package lurkquest), each with its
+	// own settings and saved progress. Edited by !game and the dashboard LurkQuest panel.
+	Games []ChannelGame `yaml:"games,omitempty"`
+}
+
+// ChannelGame is one LurkQuest channel. For the numbers 0 = default and a negative value = off, so
+// an entry with only a channel is a normal game.
+type ChannelGame struct {
+	Channel string `yaml:"channel" json:"channel"`
+	Paused  bool   `yaml:"paused,omitempty" json:"paused"` // not running; settings and progress are kept
+	// Guest: the bot only plays. Otherwise it owns the channel: topic, +mnt, +v for players, and
+	// only game commands are answered there.
+	Guest   bool `yaml:"guest,omitempty" json:"guest"`
+	Speed   int  `yaml:"speed,omitempty" json:"speed"`             // percent, default 100
+	Penalty int  `yaml:"penalty,omitempty" json:"penalty"`         // percent, default 100
+	Events  int  `yaml:"events,omitempty" json:"events"`           // percent, default 100
+	Board   int  `yaml:"board_hours,omitempty" json:"board_hours"` // scoreboard interval, default 6
+}
+
+// EnsureAutoJoin makes the bot join channel, adding it to the channel list if needed.
+func (n *IRCNetworkConfig) EnsureAutoJoin(channel string) {
+	for i := range n.Channels {
+		if strings.EqualFold(n.Channels[i].Name, channel) {
+			n.Channels[i].AutoJoin = nil
+			return
+		}
+	}
+	n.Channels = append(n.Channels, IRChannel{Name: channel})
+}
+
+// Channel game limits.
+const (
+	GameMaxSpeed     = 10000
+	GameMaxPercent   = 1000
+	GameDefaultBoard = 6
+	GameMaxBoard     = 168
+)
+
+// Resolved returns g with defaults filled in (0 = default, negative = 0).
+func (g ChannelGame) Resolved() ChannelGame {
+	for _, v := range []struct {
+		n   *int
+		def int
+	}{{&g.Speed, 100}, {&g.Penalty, 100}, {&g.Events, 100}, {&g.Board, GameDefaultBoard}} {
+		if *v.n == 0 {
+			*v.n = v.def
+		}
+		*v.n = max(*v.n, 0)
+	}
+	return g
+}
+
+// NormalizeGames validates a games list: #/& channel names, numbers in range, one entry per
+// channel (case-insensitive, the last one wins).
+func NormalizeGames(in []ChannelGame) ([]ChannelGame, error) {
+	out := []ChannelGame{}
+	for _, g := range in {
+		g.Channel = strings.TrimSpace(g.Channel)
+		if g.Channel == "*" {
+			return nil, fmt.Errorf("invalid channel %q", g.Channel)
+		}
+		if _, err := NormalizeYouTubePreview([]string{g.Channel}); err != nil {
+			return nil, err
+		}
+		if g.Speed < 0 || g.Speed > GameMaxSpeed {
+			return nil, fmt.Errorf("speed for %s must be 1-%d%%", g.Channel, GameMaxSpeed)
+		}
+		if max(g.Penalty, g.Events) > GameMaxPercent {
+			return nil, fmt.Errorf("penalty and events for %s must be 0-%d%%", g.Channel, GameMaxPercent)
+		}
+		if g.Board > GameMaxBoard {
+			return nil, fmt.Errorf("board_hours for %s must be 0-%d", g.Channel, GameMaxBoard)
+		}
+		out = slices.DeleteFunc(out, func(o ChannelGame) bool { return strings.EqualFold(o.Channel, g.Channel) })
+		out = append(out, g)
+	}
+	return out, nil
 }
 
 // GuardSettings: 0 = default for every field; a negative value turns that knob off (0).

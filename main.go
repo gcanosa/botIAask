@@ -24,6 +24,7 @@ import (
 	"botIAask/internal/securefs"
 	"botIAask/irc"
 	"botIAask/logger"
+	"botIAask/lurkquest"
 	"botIAask/meta"
 	"botIAask/progtodo"
 	"botIAask/reddit"
@@ -375,6 +376,16 @@ func main() {
 	redditFetcher := reddit.NewFetcher(cfg, bot, redditDB)
 	bot.SetRedditFetcher(redditFetcher)
 	redditFetcher.SetEnabled(cfg.Reddit.Enabled)
+
+	// Channel games (LurkQuest), switched on per channel in irc.networks[].games
+	gamesStore, err := lurkquest.OpenStore("data/games.db")
+	if err != nil {
+		log.Printf("Warning: channel games disabled: %v", err)
+	} else {
+		defer gamesStore.Close()
+		defer bot.SaveGames()
+		bot.SetGamesStore(gamesStore)
+	}
 
 	rstate := &rehashState{
 		configPath:    configPath,

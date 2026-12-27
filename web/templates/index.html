@@ -86,6 +86,10 @@
                         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="14" r="7"></circle><circle cx="18.5" cy="5" r="1.5"></circle><path d="M12 7l1.5-4 5 2"></path><circle cx="9.5" cy="13.5" r="0.8" fill="currentColor"></circle><circle cx="14.5" cy="13.5" r="0.8" fill="currentColor"></circle><path d="M9.5 16.5c1.4 1 3.6 1 5 0"></path></svg>
                         Reddit
                     </a>
+                    <a href="#lurkquest" class="nav-link">
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14.5 17.5L4 7V4h3l10.5 10.5"></path><path d="M13 19l6-6"></path><path d="M16 16l4 4"></path></svg>
+                        LurkQuest
+                    </a>
                     <a href="#admin" class="nav-link">
                         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"></path><circle cx="12" cy="7" r="4"></circle></svg>
                         Administration
@@ -936,6 +940,167 @@
                             <tbody id="reddit-sub-list"></tbody>
                         </table>
                     </div>
+                </div>
+            </section>
+
+            <!-- LurkQuest Panel (admin) -->
+            <section id="panel-lurkquest" class="panel">
+                <div class="section-header">
+                    <h1 class="section-title">LurkQuest</h1>
+                    <p class="section-subtitle">An idle RPG for IRC channels: heroes level up by staying connected and quiet. Each channel is a realm of its own.</p>
+                </div>
+
+                <div class="card">
+                    <div class="form-row">
+                        <div class="field field--grow">
+                            <label for="lurk-realm">Realm</label>
+                            <select id="lurk-realm" class="input" onchange="lurkEditCancel(); fetchLurkRealm()"></select>
+                        </div>
+                        <div class="field">
+                            <label for="lurk-event">Event</label>
+                            <select id="lurk-event" class="input"></select>
+                        </div>
+                        <button type="button" onclick="lurkAction({ action: 'event', event: document.getElementById('lurk-event').value }, 'Event triggered.')" class="btn btn-primary">Make it happen</button>
+                        <button type="button" onclick="lurkReset()" class="btn btn-ghost row-action--danger">Reset realm</button>
+                    </div>
+                    <p id="lurk-status" class="status-line" role="status"></p>
+                </div>
+
+                <div id="lurk-realm-body" class="hidden">
+                    <div class="grid grid-4 stat-grid">
+                        <div class="card stat-tile">
+                            <div class="stat-tile__head">
+                                <span class="stat-tile__icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="9" cy="8" r="4"></circle><path d="M2 21a7 7 0 0 1 14 0"></path><path d="M17 5a4 4 0 0 1 0 7M22 21a7 7 0 0 0-4-6"></path></svg></span>
+                                <h3 class="card-title">Heroes</h3>
+                            </div>
+                            <div id="lurk-heroes" class="stat-tile__value">--</div>
+                            <p id="lurk-heroes-sub" class="stat-tile__sub">&nbsp;</p>
+                        </div>
+                        <div class="card stat-tile">
+                            <div class="stat-tile__head">
+                                <span class="stat-tile__icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 18h18M4 18L3 7l5 4 4-7 4 7 5-4-1 11"></path></svg></span>
+                                <h3 class="card-title">Leader</h3>
+                            </div>
+                            <div id="lurk-leader" class="stat-tile__value">--</div>
+                            <p id="lurk-leader-sub" class="stat-tile__sub">&nbsp;</p>
+                        </div>
+                        <div class="card stat-tile">
+                            <div class="stat-tile__head">
+                                <span class="stat-tile__icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"></circle><path d="M12 7v5l3 2"></path></svg></span>
+                                <h3 class="card-title">Time lurked</h3>
+                            </div>
+                            <div id="lurk-time" class="stat-tile__value">--</div>
+                            <p id="lurk-time-sub" class="stat-tile__sub">&nbsp;</p>
+                        </div>
+                        <div class="card stat-tile">
+                            <div class="stat-tile__head">
+                                <span class="stat-tile__icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M5 21V4h13l-3 4 3 4H5"></path></svg></span>
+                                <h3 class="card-title">Quest</h3>
+                            </div>
+                            <div id="lurk-quest" class="stat-tile__value">--</div>
+                            <p id="lurk-quest-sub" class="stat-tile__sub">&nbsp;</p>
+                        </div>
+                    </div>
+
+                    <form id="lurk-edit" class="card hidden" onsubmit="lurkEditSave(event)">
+                        <h3 class="card-title">Edit <span id="lurk-edit-name"></span></h3>
+                        <p id="lurk-edit-gear" class="card-desc form-group"></p>
+                        <div class="form-row">
+                            <div class="field">
+                                <label for="lurk-edit-nick">Nick (owner)</label>
+                                <input type="text" id="lurk-edit-nick" class="input" maxlength="64" autocomplete="off" required>
+                            </div>
+                            <div class="field field--grow">
+                                <label for="lurk-edit-class">Class</label>
+                                <input type="text" id="lurk-edit-class" class="input" maxlength="24" autocomplete="off" required>
+                            </div>
+                            <div class="field">
+                                <label for="lurk-edit-side">Side</label>
+                                <select id="lurk-edit-side" class="input">
+                                    <option value="light">Light</option>
+                                    <option value="grey">Grey</option>
+                                    <option value="shadow">Shadow</option>
+                                </select>
+                            </div>
+                            <div class="field">
+                                <label for="lurk-edit-level">Level</label>
+                                <input type="number" id="lurk-edit-level" class="input" min="0" max="1000" required>
+                            </div>
+                            <div class="field">
+                                <label for="lurk-edit-next">Next level in (minutes)</label>
+                                <input type="number" id="lurk-edit-next" class="input" min="0.1" step="any" required>
+                            </div>
+                        </div>
+                        <div class="form-actions">
+                            <button type="submit" class="btn btn-primary">Save</button>
+                            <button type="button" onclick="lurkEditCancel()" class="btn btn-ghost">Cancel</button>
+                            <button type="button" onclick="lurkDelete()" class="btn btn-ghost row-action--danger">Delete hero</button>
+                        </div>
+                        <p id="lurk-edit-status" class="status-line" role="status"></p>
+                    </form>
+
+                    <div class="card">
+                        <h3 class="card-title form-group">Scoreboard</h3>
+                        <div class="data-table-wrap">
+                            <table class="data-table">
+                                <thead>
+                                    <tr>
+                                        <th class="ta-r">#</th>
+                                        <th>Hero</th>
+                                        <th class="ta-r">Level</th>
+                                        <th>Next level</th>
+                                        <th class="ta-r">Gear</th>
+                                        <th class="ta-r">Won / lost</th>
+                                        <th class="ta-r">Lurked</th>
+                                        <th class="ta-r" title="Time added by fines for talking, leaving and changing nick">Fines</th>
+                                        <th>Side</th>
+                                        <th>Seen</th>
+                                        <th class="ta-r">Actions</th>
+                                    </tr>
+                                </thead>
+                                <tbody id="lurk-hero-list"></tbody>
+                            </table>
+                        </div>
+                    </div>
+
+                    <div class="card">
+                        <h3 class="card-title form-group">Recent events</h3>
+                        <ul id="lurk-news" class="lurk-news"></ul>
+                    </div>
+                </div>
+
+                <div class="card">
+                    <h3 class="card-title">Channels</h3>
+                    <p class="card-desc">Where the game runs, and how. Changes are saved and applied at once.</p>
+                    <details class="card-more"><summary>Details</summary><p>With <b>Full control</b> the channel belongs to the game: the bot sets the topic and <span class="mono">+mnt</span>, voices players, and answers only game commands there (admins excepted). It needs ops. Without it the bot only plays. <b>Speed</b> 200 is twice as fast. <b>Penalty</b> scales the fines for talking, leaving and changing nick; <b>Events</b> how often duels, curses, quests and the like happen; 0 switches either off. <b>Board</b> is the number of hours between scoreboards in the channel (0 = never). Switching a game off keeps its settings and heroes. Stored under <span class="mono">games</span> of the network in <span class="mono">config/config.yaml</span>, heroes in <span class="mono">data/games.db</span>. IRC admins can also use <span class="mono">!game</span>; players start with <span class="mono">!lurk help</span>.</p></details>
+                    <div class="form-row">
+                        <div class="field">
+                            <label for="lurk-add-network">Network</label>
+                            <select id="lurk-add-network" class="input"></select>
+                        </div>
+                        <div class="field">
+                            <label for="lurk-add-channel">Other channel</label>
+                            <input type="text" id="lurk-add-channel" class="input" placeholder="#channel" autocomplete="off">
+                        </div>
+                        <button type="button" onclick="addLurkChannel()" class="btn btn-primary">Join and play</button>
+                    </div>
+                    <div class="data-table-wrap">
+                        <table class="data-table">
+                            <thead>
+                                <tr>
+                                    <th>Channel</th>
+                                    <th>Play</th>
+                                    <th title="Percent; 100 = normal, 200 = twice as fast">Speed %</th>
+                                    <th title="Percent of the normal fines; 0 = none">Penalty %</th>
+                                    <th title="Percent of the normal number of random events; 0 = none">Events %</th>
+                                    <th title="Hours between scoreboards in the channel; 0 = never">Board (h)</th>
+                                    <th title="Topic, +mnt, voices, and only game commands. Needs ops">Full control</th>
+                                </tr>
+                            </thead>
+                            <tbody id="lurk-channel-list"></tbody>
+                        </table>
+                    </div>
+                    <p id="lurk-channel-status" class="status-line" role="status"></p>
                 </div>
             </section>
 

@@ -50,6 +50,16 @@ irc:
           # Optional: post title/length/views/likes for YouTube links pasted in these channels
           # ("*" = all channels on this network). Off when empty. IRC: "!youtube on|off [#chan|*]".
           # youtube_preview: ['#mychannel']
+          # Optional LurkQuest channels (idle RPG), each with its own settings and heroes (data/games.db).
+          # Numbers: 0 or left out = default, -1 = off. IRC: "!game [#chan] on|off"; dashboard IRC tab.
+          # games:
+          #   - channel: '#lurkquest'
+          #     speed: 100        # percent; 200 = twice as fast
+          #     penalty: 100      # percent; fines for talking, leaving, changing nick
+          #     events: 100       # percent; random events (duels, curses, quests, ...)
+          #     board_hours: 6    # hours between scoreboards
+          #     guest: false      # true = leave topic, modes, voices and other commands alone (no ops needed)
+          #     paused: false     # true = off, settings and progress kept
           # Optional flood guard (bot needs @): +l kept at members+joins, re-set every interval seconds (5-600, default 30);
           # moderate: true also sets +m. IRC: "!guard [#chan] on [joins]|off"; dashboard IRC tab.
           # guard:

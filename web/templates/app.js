@@ -449,6 +449,7 @@ function showPanel(panelId) {
     if (panelId === 'changelog') loadChangelog();
     if (panelId === 'github') fetchGitHubRepos();
     if (panelId === 'reddit') fetchReddit();
+    if (panelId === 'lurkquest') fetchLurkQuest();
 
     closeSidebarIfMobile();
 }
@@ -5377,3 +5378,234 @@ async function deleteRedditSub(name) {
         fetchReddit();
     } catch (e) { alert('Failed to remove: ' + e.message); }
 }
+
+// LurkQuest (admin panel): the channels it runs in, and one realm at a time with its heroes.
+let lurkRows = []; // channel table: {network, channel, game}
+let lurkHeroes = []; // heroes of the realm shown
+let lurkEditing = null; // the hero in the edit form, as it was when opened
+
+// Number columns of the channel table. In the config 0 means "default" and -1 "off"; the inputs
+// show the real value, so there 0 is off.
+const lurkFields = [
+    ['speed', 'Speed in percent', 1, 10000],
+    ['penalty', 'Penalty in percent', 0, 1000],
+    ['events', 'Events in percent', 0, 1000],
+    ['board_hours', 'Hours between scoreboards', 0, 168],
+];
+
+function lurkSetStatus(id, msg, isErr) {
+    const el = document.getElementById(id);
+    el.textContent = msg || '';
+    el.style.color = isErr ? 'var(--error)' : 'var(--text-muted)';
+}
+
+function lurkSpan(seconds) {
+    const s = Math.max(0, Math.floor(seconds));
+    if (s >= 86400) return `${Math.floor(s / 86400)}d ${Math.floor(s % 86400 / 3600)}h`;
+    if (s >= 3600) return `${Math.floor(s / 3600)}h ${Math.floor(s % 3600 / 60)}m`;
+    if (s >= 60) return `${Math.floor(s / 60)}m ${s % 60}s`;
+    return s + 's';
+}
+
+async function fetchLurkQuest() {
+    try {
+        const res = await fetch('/api/games');
+        if (!res.ok) throw new Error(await res.text());
+        renderLurkChannels(await res.json());
+        lurkSetStatus('lurk-channel-status', '');
+        await fetchLurkRealm();
+    } catch (e) {
+        lurkSetStatus('lurk-channel-status', e.message, true);
+    }
+}
+
+// One row per configured channel plus any other game channel, for all networks. A row that was never
+// switched on is not saved; one that was keeps its settings while off (paused).
+function renderLurkChannels(data) {
+    const esc = financeEscapeHtml;
+    const defs = data.defaults || {};
+    const nets = data.networks || [];
+    lurkRows = nets.flatMap((n) => {
+        const rows = n.known.map((c) => ({ network: n.name, channel: c }));
+        n.games.forEach((g) => {
+            const row = rows.find((r) => r.channel.toLowerCase() === g.channel.toLowerCase());
+            if (row) row.game = g; else rows.push({ network: n.name, channel: g.channel, game: g });
+        });
+        return rows;
+    });
+    document.getElementById('lurk-channel-list').innerHTML = !lurkRows.length ? '<tr><td colspan="7" class="empty">No channels configured.</td></tr>' : lurkRows.map((r, i) => {
+        const g = r.game;
+        const what = esc(r.channel + ' on ' + r.network);
+        const save = `onchange="if (document.getElementById('lurk-on-${i}').checked) saveLurkChannels(lurkRows[${i}].network)"`;
+        const nums = lurkFields.map(([f, label, min, max]) => {
+            const v = g && g[f] ? Math.max(g[f], 0) : defs[f];
+            return `<td><input type="number" id="lurk-${f}-${i}" min="${min}" max="${max}" value="${v}" class="input input--num" ${save} aria-label="${label}, ${what}"></td>`;
+        }).join('');
+        return `<tr>
+            <td><span class="strong">${esc(r.channel)}</span> <span class="field-hint">${esc(r.network)}</span></td>
+            <td><input type="checkbox" id="lurk-on-${i}" ${g && !g.paused ? 'checked' : ''} onchange="saveLurkChannels(lurkRows[${i}].network)" aria-label="Play in ${what}"></td>
+            ${nums}
+            <td><input type="checkbox" id="lurk-own-${i}" ${g && g.guest ? '' : 'checked'} ${save} aria-label="Full control of ${what}"></td>
+        </tr>`;
+    }).join('');
+
+    const keep = (id, html) => {
+        const sel = document.getElementById(id);
+        const cur = sel.value;
+        sel.innerHTML = html;
+        if ([...sel.options].some((o) => o.value === cur)) sel.value = cur;
+    };
+    keep('lurk-add-network', nets.map((n) => `<option value="${esc(n.name)}">${esc(n.name)}</option>`).join(''));
+    keep('lurk-event', (data.events || []).map((e) => `<option value="${esc(e)}">${esc(e)}</option>`).join(''));
+    // A channel name has no spaces, a network name may: split at the last one.
+    keep('lurk-realm', lurkRows.filter((r) => r.game).map((r) =>
+        `<option value="${esc(r.network + ' ' + r.channel)}">${esc(r.channel)} on ${esc(r.network)}${r.game.paused ? ' (off)' : ''}</option>`).join(''));
+}
+
+async function saveLurkChannels(network, extra) {
+    const games = [];
+    lurkRows.forEach((r, i) => {
+        if (r.network !== network) return;
+        const on = document.getElementById('lurk-on-' + i).checked;
+        if (!on && !r.game) return;
+        const g = { channel: r.channel, paused: !on, guest: !document.getElementById('lurk-own-' + i).checked };
+        lurkFields.forEach(([f]) => {
+            const v = parseInt(document.getElementById(`lurk-${f}-${i}`).value, 10);
+            g[f] = Number.isNaN(v) ? 0 : v || -1; // empty = default, 0 = off
+        });
+        games.push(g);
+    });
+    if (extra) games.push(extra);
+    let msg = 'Saved to config and applied.';
+    let failed = false;
+    try {
+        await redditRequest('PUT', '/api/games', { network, games });
+    } catch (e) {
+        msg = e.message;
+        failed = true;
+    }
+    await fetchLurkQuest(); // also after a refusal: show what is really saved
+    lurkSetStatus('lurk-channel-status', msg, failed);
+}
+
+function addLurkChannel() {
+    const input = document.getElementById('lurk-add-channel');
+    const channel = input.value.trim();
+    if (!channel) return lurkSetStatus('lurk-channel-status', 'Enter a channel.', true);
+    input.value = '';
+    saveLurkChannels(document.getElementById('lurk-add-network').value, { channel });
+}
+
+function lurkSelected() {
+    const v = document.getElementById('lurk-realm').value;
+    const i = v.lastIndexOf(' ');
+    return i < 0 ? null : { network: v.slice(0, i), channel: v.slice(i + 1) };
+}
+
+async function fetchLurkRealm() {
+    const sel = lurkSelected();
+    document.getElementById('lurk-realm-body').classList.toggle('hidden', !sel);
+    if (!sel) return lurkSetStatus('lurk-status', 'No games yet: switch one on below.');
+    try {
+        const res = await fetch('/api/games/realm?' + new URLSearchParams(sel));
+        if (!res.ok) throw new Error(await res.text());
+        const data = await res.json();
+        const now = lurkSelected(); // another realm was picked meanwhile: its own answer is coming
+        if (now && now.network === sel.network && now.channel === sel.channel) renderLurkRealm(data);
+    } catch (e) {
+        lurkSetStatus('lurk-status', e.message, true);
+    }
+}
+
+function renderLurkRealm(d) {
+    const esc = financeEscapeHtml;
+    const set = (id, value, sub) => {
+        document.getElementById(id).textContent = value;
+        document.getElementById(id + '-sub').textContent = sub;
+    };
+    const sum = (f) => lurkHeroes.reduce((n, h) => n + h[f], 0);
+    lurkHeroes = d.heroes;
+    const lead = lurkHeroes[0];
+    set('lurk-heroes', lurkHeroes.length, `${lurkHeroes.filter((h) => h.as).length} lurking now`);
+    set('lurk-leader', lead ? lead.nick : '--', lead ? `the ${lead.class}, level ${lead.level}` : 'Nobody has joined yet');
+    set('lurk-time', lurkSpan(sum('lurked')), `${sum('wins')} fights won, ${lurkSpan(sum('fines'))} in fines`);
+    set('lurk-quest', d.quest ? lurkSpan(d.quest_left) : 'None', d.quest ? `left for ${d.questers} to ${d.quest}` : 'Needs two online heroes of level 5');
+    lurkSetStatus('lurk-status', !d.running ? 'On hold: the game is off or the bot is not in the channel. Heroes and quest carry on when it is back.' : d.no_ops ? 'The bot is not an operator here: topic, modes and voices are on hold, and in a moderated channel nobody hears it.' : '', d.running && d.no_ops);
+
+    document.getElementById('lurk-hero-list').innerHTML = !lurkHeroes.length ? '<tr><td colspan="11" class="empty">No heroes yet. Players join with !lurk join &lt;class&gt;.</td></tr>' : lurkHeroes.map((h, i) => `<tr>
+        <td class="ta-r">${i + 1}</td>
+        <td><span class="lurk-dot" data-on="${h.as ? 1 : 0}" title="${h.as ? 'Lurking' : 'Offline'}"></span><span class="strong">${esc(h.nick)}</span> <span class="field-hint">the ${esc(h.class)}${h.as && h.as.toLowerCase() !== h.nick.toLowerCase() ? ', now as ' + esc(h.as) : ''}</span></td>
+        <td class="ta-r">${h.level}</td>
+        <td class="nowrap"><progress class="lurk-bar" max="100" value="${h.progress}" aria-label="Progress of ${esc(h.nick)}"></progress> ${lurkSpan(h.next)}</td>
+        <td class="ta-r" title="${esc(h.items.join(', '))}">${h.gear}</td>
+        <td class="ta-r nowrap">${h.wins} / ${h.losses}</td>
+        <td class="ta-r nowrap">${lurkSpan(h.lurked)}</td>
+        <td class="ta-r nowrap">${lurkSpan(h.fines)}</td>
+        <td>${esc(h.side)}</td>
+        <td class="nowrap">${h.as ? 'now' : githubTimeAgo(h.seen * 1000)}</td>
+        <td class="ta-r"><button type="button" class="btn btn-ghost btn-sm" onclick="lurkEdit(${i})" aria-label="Edit ${esc(h.nick)}">Edit</button></td>
+    </tr>`).join('');
+
+    document.getElementById('lurk-news').innerHTML = d.news.slice().reverse().map((n) =>
+        `<li><time class="mono">${new Date(n.at * 1000).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</time> ${esc(n.text)}</li>`).join('') || '<li class="empty">Nothing has happened since the bot started.</li>';
+}
+
+// lurkAction changes the realm shown and redraws it; it reports whether that worked.
+async function lurkAction(body, done, statusId = 'lurk-status') {
+    const sel = lurkSelected();
+    if (!sel) return false;
+    try {
+        await redditRequest('POST', '/api/games/realm', { ...sel, ...body });
+    } catch (e) {
+        lurkSetStatus(statusId, e.message, true);
+        return false;
+    }
+    await fetchLurkRealm();
+    lurkSetStatus('lurk-status', done);
+    return true;
+}
+
+function lurkReset() {
+    const sel = lurkSelected();
+    if (!sel || !confirm(`Delete all heroes of ${sel.channel} on ${sel.network} and start over? This can't be undone.`)) return;
+    lurkEditCancel();
+    lurkAction({ action: 'reset' }, 'The realm starts over.');
+}
+
+function lurkEdit(i) {
+    const h = lurkHeroes[i];
+    lurkEditing = { ...h, minutes: String(Math.round(h.next / 6) / 10) };
+    document.getElementById('lurk-edit-name').textContent = h.nick;
+    document.getElementById('lurk-edit-gear').textContent = h.items.length ? 'Wears ' + h.items.join(', ') + '.' : 'Wears nothing yet.';
+    ['nick', 'class', 'side', 'level'].forEach((f) => { document.getElementById('lurk-edit-' + f).value = h[f]; });
+    document.getElementById('lurk-edit-next').value = lurkEditing.minutes;
+    lurkSetStatus('lurk-edit-status', '');
+    const form = document.getElementById('lurk-edit');
+    form.classList.remove('hidden');
+    form.scrollIntoView({ block: 'nearest' });
+    document.getElementById('lurk-edit-nick').focus();
+}
+
+function lurkEditCancel() {
+    lurkEditing = null;
+    document.getElementById('lurk-edit').classList.add('hidden');
+}
+
+async function lurkEditSave(ev) {
+    ev.preventDefault();
+    if (!lurkEditing) return;
+    const val = (f) => document.getElementById('lurk-edit-' + f).value.trim();
+    const hero = { nick: val('nick'), class: val('class'), side: val('side'), level: parseInt(val('level'), 10) };
+    // The clock runs on while the form is open: only send it when it was changed.
+    if (val('next') !== lurkEditing.minutes) hero.next = parseFloat(val('next')) * 60;
+    if (await lurkAction({ action: 'edit', nick: lurkEditing.nick, hero }, `${hero.nick} saved.`, 'lurk-edit-status')) lurkEditCancel();
+}
+
+async function lurkDelete() {
+    if (!lurkEditing || !confirm(`Delete the hero ${lurkEditing.nick}? This can't be undone.`)) return;
+    if (await lurkAction({ action: 'del', nick: lurkEditing.nick }, `${lurkEditing.nick} deleted.`, 'lurk-edit-status')) lurkEditCancel();
+}
+
+setInterval(() => {
+    if (window.location.hash === '#lurkquest' && !document.hidden) fetchLurkRealm();
+}, 10000);

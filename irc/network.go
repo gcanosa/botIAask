@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"log"
 	"runtime/debug"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -15,6 +16,7 @@ import (
 	"botIAask/config"
 	"botIAask/internal/guard"
 	"botIAask/logger"
+	"botIAask/lurkquest"
 
 	"github.com/ergochat/irc-go/ircevent"
 	"github.com/ergochat/irc-go/ircmsg"
@@ -52,6 +54,10 @@ type ircNetwork struct {
 	// !guard: casefolded channel -> stop channel of its join-limit loop (guard_cmd.go).
 	guards  map[string]*guardRun
 	guardMu sync.Mutex
+
+	// Running channel games by folded channel (lurk_cmd.go).
+	lurks   map[string]*lurkRun
+	lurksMu sync.RWMutex
 
 	sessionJoins   []config.IRChannel
 	sessionJoinsMu sync.Mutex
@@ -326,6 +332,7 @@ func (b *Bot) runNetwork(netCfg config.IRCNetworkConfig) {
 			b.dropPending(n)
 			return
 		}
+		n.stopGames()
 		next := b.buildNetwork(cur)
 		n.sessionJoinsMu.Lock()
 		next.sessionJoins = append([]config.IRChannel(nil), n.sessionJoins...)
@@ -579,6 +586,7 @@ func (b *Bot) buildNetwork(netCfg config.IRCNetworkConfig) *ircNetwork {
 		if n.netCfg().BotMode {
 			n.setBotMode(true)
 		}
+		n.syncGames("")
 		// No SASL: identify with NickServ instead (password read live, never logged here).
 		if svc := n.netCfg().Services; !svc.Enabled && svc.NickServPassword != "" {
 			if err := n.conn.Privmsg("NickServ", "IDENTIFY "+svc.NickServPassword); err != nil {
@@ -636,6 +644,7 @@ func (b *Bot) buildNetwork(netCfg config.IRCNetworkConfig) *ircNetwork {
 				ch, reply := seenTargets(target, sender)
 				n.recordSeen(sender, ch, "action", actionMsg)
 				n.deliverTellsAsync(sender, reply)
+				n.lurkSaid(target, sender, "* "+actionMsg)
 			} else {
 				n.handleCTCPRequest(sender, target, ctcpContent)
 			}
@@ -651,8 +660,11 @@ func (b *Bot) buildNetwork(netCfg config.IRCNetworkConfig) *ircNetwork {
 			if !ircChannelTarget(target) {
 				cmdTarget = sender
 			}
-			n.dispatchCommand(cmdTarget, message, sender, e.Source)
-			if cmdTarget == target && !strings.HasPrefix(message, n.pfx()) && n.netCfg().YouTubePreviewOn(target) {
+			gameOnly := n.lurkSaid(target, sender, message)
+			if !gameOnly {
+				n.dispatchCommand(cmdTarget, message, sender, e.Source)
+			}
+			if !gameOnly && cmdTarget == target && !strings.HasPrefix(message, n.pfx()) && n.netCfg().YouTubePreviewOn(target) {
 				n.announceYouTube(target, sender, message)
 			}
 			n.deliverTellsAsync(sender, reply)
@@ -675,6 +687,7 @@ func (b *Bot) buildNetwork(netCfg config.IRCNetworkConfig) *ircNetwork {
 			n.recordServerReply(e)
 		}
 		logger.LogChannelEvent(n.name, target, logger.EventNotice, sender, message, "")
+		n.lurkSaid(target, sender, "* "+message)
 	})
 
 	n.conn.AddCallback("JOIN", func(e ircmsg.Message) {
@@ -698,6 +711,7 @@ func (b *Bot) buildNetwork(netCfg config.IRCNetworkConfig) *ircNetwork {
 		}
 
 		n.recordSeen(sender, target, "join", "")
+		n.lurkJoined(target, sender)
 		if len(n.netCfg().Access) > 0 {
 			src := e.Source
 			guard.Go("channel access", func() { n.applyAccess(target, src) })
@@ -736,6 +750,7 @@ func (b *Bot) buildNetwork(netCfg config.IRCNetworkConfig) *ircNetwork {
 		}
 
 		n.recordSeen(sender, target, "part", message)
+		n.lurkLeft(target, sender, lurkquest.Part)
 	})
 
 	n.conn.AddCallback("KICK", func(e ircmsg.Message) {
@@ -763,6 +778,7 @@ func (b *Bot) buildNetwork(netCfg config.IRCNetworkConfig) *ircNetwork {
 		if b.tracker != nil {
 			n.refreshAdminsFor(kicked)
 		}
+		n.lurkLeft(target, kicked, lurkquest.Kick)
 	})
 
 	// Channel MODE / TOPIC changes are logged so the rollup (web Channel Stats) can count them.
@@ -771,12 +787,23 @@ func (b *Bot) buildNetwork(netCfg config.IRCNetworkConfig) *ircNetwork {
 			return
 		}
 		logger.LogChannelEvent(n.name, e.Params[0], logger.EventMode, e.Nick(), strings.Join(e.Params[1:], " "), "")
+		if strings.HasPrefix(e.Params[1], "+") && strings.Contains(e.Params[1], "o") && slices.ContainsFunc(e.Params[2:], n.isSelf) {
+			n.lurkOps(e.Params[0], true)
+		}
+		n.lurkModes(e.Params[0])
 	})
 	n.conn.AddCallback("TOPIC", func(e ircmsg.Message) {
 		if len(e.Params) < 2 || !ircChannelTarget(e.Params[0]) {
 			return
 		}
 		logger.LogChannelEvent(n.name, e.Params[0], logger.EventTopic, e.Nick(), e.Params[1], "")
+		n.lurkTopic(e.Params[0], e.Nick(), e.Params[1])
+	})
+	// 332 RPL_TOPIC: the topic found when joining.
+	n.conn.AddCallback("332", func(e ircmsg.Message) {
+		if len(e.Params) >= 3 {
+			n.lurkTopic(e.Params[1], "", e.Params[2])
+		}
 	})
 
 	// 353 RPL_NAMREPLY: who was already in a channel when we joined (JOIN only shows later arrivals).
@@ -790,12 +817,23 @@ func (b *Bot) buildNetwork(netCfg config.IRCNetworkConfig) *ircNetwork {
 	n.conn.AddCallback("366", func(e ircmsg.Message) {
 		if len(e.Params) >= 2 {
 			n.syncGuards(e.Params[1])
+			n.syncGames(e.Params[1])
+		}
+	})
+
+	// 404 ERR_CANNOTSENDTOCHAN: a line to a channel was refused (+m without ops or voice, a ban).
+	n.conn.AddCallback("404", func(e ircmsg.Message) {
+		if len(e.Params) >= 2 {
+			n.lurkMuted(e.Params[1])
 		}
 	})
 
 	// 482 ERR_CHANOPRIVSNEEDED: a !topic/!kick/MODE the server refused because the bot isn't opped.
 	n.conn.AddCallback("482", func(e ircmsg.Message) {
-		log.Printf("irc[%s]: refused, not channel operator: %s", n.name, strings.Join(e.Params[1:], " "))
+		log.Printf("irc[%s]: refused, not channel operator: %s", n.name, strings.Join(e.Params[min(1, len(e.Params)):], " "))
+		if len(e.Params) >= 2 {
+			n.lurkOps(e.Params[1], false)
+		}
 	})
 
 	// QUIT and NICK are not channel-specific, we'll log them globally or skip.
@@ -807,6 +845,7 @@ func (b *Bot) buildNetwork(netCfg config.IRCNetworkConfig) *ircNetwork {
 		}
 		for _, channel := range n.renameMember(sender, "") {
 			logger.LogChannelEvent(n.name, channel, logger.EventQuit, sender, message, "")
+			n.lurkQuit(channel, sender, message)
 		}
 
 		// A quit ends the admin session: whoever takes the nick next must not inherit it
@@ -835,6 +874,7 @@ func (b *Bot) buildNetwork(netCfg config.IRCNetworkConfig) *ircNetwork {
 		newNick := e.Params[0]
 		for _, channel := range n.renameMember(sender, newNick) {
 			logger.LogChannelEvent(n.name, channel, logger.EventNick, sender, newNick, "")
+			n.lurkRenamed(channel, sender, newNick)
 		}
 
 		b.loginsMu.Lock()
@@ -860,6 +900,7 @@ func (b *Bot) buildNetwork(netCfg config.IRCNetworkConfig) *ircNetwork {
 		n.membersMu.Lock()
 		n.channelMembers = make(map[string]map[string]struct{})
 		n.membersMu.Unlock()
+		n.gamesOffline()
 		// Also clear authenticated: left true across a disconnect, it made
 		// Bot.IsAuthenticated() (an OR across networks) report stale SASL success for a
 		// network that's no longer even connected.
@@ -930,6 +971,7 @@ func (b *Bot) ApplyLiveConfig(newCfg *config.Config) {
 			net.setBotMode(newN.BotMode)
 		}
 		net.syncGuards("")
+		net.syncGames("")
 		oldAuto := config.IRChannelNamesAutoJoin(oldN.Channels)
 		newAuto := config.IRChannelNamesAutoJoin(newN.Channels)
 		for _, ch := range channelListDifference(oldAuto, newAuto) {
@@ -967,6 +1009,7 @@ func (b *Bot) disconnectNetwork(name string) {
 	b.pendingMu.Unlock()
 
 	if net != nil {
+		net.stopGames()
 		net.requestQuit() // tells runNetwork's supervisor this exit is intentional
 		net.conn.QuitMessage = net.FormatQuitMessage("")
 		net.conn.Quit() // the goroutine blocked in runNetwork's conn.Loop() returns on its own

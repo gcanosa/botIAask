@@ -924,7 +924,7 @@ html[data-theme="mono"] .badge-admin-web {
 .link-btn:hover, .link-btn:focus-visible { text-decoration: underline; }
 
 /* Shared layout: panels, cards, forms, tables */
-.panel > * + * { margin-top: 1.25rem; }
+.panel > * + *, #lurk-realm-body > * + * { margin-top: 1.25rem; }
 .panel > .section-header { margin-bottom: 0; }
 .w-full { width: 100%; }
 .muted { color: var(--text-muted); }
@@ -2122,3 +2122,12 @@ textarea.input { min-height: 6rem; resize: vertical; }
 @media (max-width: 640px) { .gh-feed__kind { min-width: 3.4rem; } }
 .gh-feed__msg a { color: var(--primary); text-decoration: none; }
 .gh-feed__msg a:hover { text-decoration: underline; }
+
+/* LurkQuest panel */
+.lurk-dot { display: inline-block; width: 0.5rem; height: 0.5rem; margin-right: 0.45rem; border-radius: 50%; background: var(--text-muted); opacity: 0.5; }
+.lurk-dot[data-on="1"] { background: var(--success); opacity: 1; }
+.lurk-bar { width: 5rem; height: 0.5rem; vertical-align: middle; accent-color: var(--primary); }
+.lurk-news { list-style: none; margin: 0; padding: 0; max-height: 22rem; overflow-y: auto; font-size: 0.85rem; }
+.lurk-news li { padding: 0.35rem 0; border-bottom: 1px solid var(--glass-border); overflow-wrap: anywhere; }
+.lurk-news .empty { border: 0; }
+.lurk-news time { color: var(--text-muted); margin-right: 0.5rem; }
