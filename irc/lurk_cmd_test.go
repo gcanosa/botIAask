@@ -138,7 +138,13 @@ func TestLurkOps(t *testing.T) {
 		t.Fatalf("keeps trying without ops: %v", out.all())
 	}
 	fire(n, "ChanServ!u@h", "MODE", "#idle", "+o", "bot")
-	waitFor(t, "second try", func() bool { return count(out, "+mnt") == 2 })
+	// The refused topic counts as not set, a confirmed one (its text cut by the server) as set.
+	waitFor(t, "second try", func() bool { return count(out, "+mnt") == 2 && count(out, "TOPIC") == 2 })
+	fire(n, "bot!u@h", "TOPIC", "#idle", "LURKQUEST Stay conn")
+	n.keepLurkChannel(n.lurk("#idle"), time.Now().Add(time.Hour))
+	if count(out, "+mnt") != 3 || count(out, "TOPIC") != 2 {
+		t.Fatalf("after the topic was confirmed: %v", out.all())
+	}
 }
 
 func TestGameCommandPerChannel(t *testing.T) {

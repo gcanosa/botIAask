@@ -45,7 +45,8 @@ type lurkRun struct {
 	voice    []string // nicks waiting for +v
 	opless   bool     // the server said the bot is not an operator (482)
 	muted    bool     // the server refused a line to the channel (404): +m and no ops
-	topic    string   // last topic we set or found already right
+	asked    string   // last topic sent; without ops the server refuses it
+	topic    string   // last topic the server confirmed, or found already right
 	badTopic bool     // somebody else changed it
 	nextKeep time.Time
 }
@@ -334,7 +335,7 @@ func (b *ircNetwork) keepLurkChannel(run *lurkRun, now time.Time) {
 		run.resync, run.nextKeep = false, now.Add(lurkUpkeep)
 	}
 	if topic {
-		run.topic, run.badTopic = want, false
+		run.asked = want
 	}
 	run.mu.Unlock()
 
@@ -447,11 +448,16 @@ func (b *ircNetwork) lurkSaid(channel, nick, text string) bool {
 // lurkTopic notes the channel's topic: by is "" for the one found on joining (332).
 func (b *ircNetwork) lurkTopic(channel, by, text string) {
 	run := b.lurk(channel)
-	if run == nil || (by != "" && b.isSelf(by)) {
+	if run == nil {
 		return
 	}
 	right := run.game.Topic()
 	run.mu.Lock()
+	if by != "" && b.isSelf(by) { // confirmed; the text may be cut to the server's length
+		run.topic, run.badTopic = run.asked, false
+		run.mu.Unlock()
+		return
+	}
 	run.badTopic = text != right
 	if !run.badTopic {
 		run.topic = right
@@ -470,8 +476,9 @@ func (b *ircNetwork) lurkOps(channel string, opped bool) {
 	run.opless, run.resync = !opped, opped
 	run.mu.Unlock()
 	if tell {
+		grace := lurkOpsGrace
 		guard.Go("lurkquest ops", func() {
-			time.Sleep(lurkOpsGrace)
+			time.Sleep(grace)
 			running := b.lurk(channel) == run // before run.mu: syncGames locks them in this order
 			run.mu.Lock()
 			still, muted := running && run.opless && !run.guest, run.muted
