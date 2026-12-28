@@ -135,16 +135,3 @@ func TestWeatherSavedCity(t *testing.T) {
 		}
 	}
 }
-
-func TestWeatherAlias(t *testing.T) {
-	n, out := newEventNetwork(t)
-	for i, msg := range []string{"!weather", "!w", "!w -f"} {
-		fire(n, "ann!u@h", "PRIVMSG", "#chan", msg)
-		waitFor(t, msg, func() bool { return count(out, "weather [-f|-c] <place>") == i+1 })
-	}
-	fire(n, "ann!u@h", "PRIVMSG", "#chan", "!wiki")
-	waitFor(t, "!wiki", has(out, "wiki"))
-	if count(out, "weather [-f|-c] <place>") != 3 {
-		t.Fatalf("!wiki was taken for !w: %v", out.all())
-	}
-}

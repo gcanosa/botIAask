@@ -164,7 +164,7 @@ Deliveries reuse `eventAnnouncements` + `announce` (dedup via `X-GitHub-Delivery
 0. Output goes through `sendPrivmsg`/`sendNotice` only: they are paced (`irc/pacer.go`, ircevent has no flood control) and a refused line is logged (MODE/KICK: `chanop`; never call `b.conn.Send/Privmsg` directly), so **never `time.Sleep` in a handler** (it pins one of the 4 command slots) and cap lists at `maxListLines`. Rate-limit anything expensive with `b.rateLimited(target, sender)`. Anything slow or multi-line triggered from an IRC event callback (join, privmsg) must run in `guard.Go`, not on the read loop. Tests use `newCaptureNetwork` (captures output, no network).
 1. Add a handler method on `*Bot` in `irc/bot.go` (or a new file in `irc/`).
 2. Register it in the command dispatch map in `bot.go`.
-3. Add usage text in `internal/ircusage/print.go` (rows are sorted automatically; `!help` and `!help <cmd>` read them — add an optional intro in `about` in `lookup.go` for commands needing explanation).
+3. Add usage text in `internal/ircusage/print.go` (rows are sorted automatically; `!help` and `!help <cmd>` read them — add an optional intro in `about` in `lookup.go` for commands needing explanation). A short name goes in `ircusage.Aliases` (`expandAlias` rewrites the first word before dispatch), not in the handler.
 4. If it fetches external data, set an explicit HTTP client timeout, decode with `httpx.DecodeJSON`/`DecodeXML` (size cap), and cache slow-changing answers with `ttlcache` (see `!linux`, `!apple`, `!latest`).
 
 ---

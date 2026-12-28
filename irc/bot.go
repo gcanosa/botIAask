@@ -21,6 +21,7 @@ import (
 	"botIAask/github"
 	"botIAask/reddit"
 	"botIAask/internal/guard"
+	"botIAask/internal/ircusage"
 	"botIAask/internal/sysinfo"
 	"botIAask/logger"
 	"botIAask/lurkquest"
@@ -577,9 +578,25 @@ func (b *ircNetwork) dispatchCommand(target, message, sender, source string) {
 	})
 }
 
+// expandAlias turns "!w Boston" into "!weather Boston". Only whole words count, so !wiki is safe,
+// and the configured name of the AI command wins.
+func (b *ircNetwork) expandAlias(message string) string {
+	word, rest, args := strings.Cut(message, " ")
+	short, isCmd := strings.CutPrefix(word, b.pfx())
+	full, ok := ircusage.Aliases[short]
+	switch {
+	case !isCmd || !ok || short == b.cmd():
+		return message
+	case args:
+		return b.pfx() + full + " " + rest
+	}
+	return b.pfx() + full
+}
+
 // handleCommand checks for the commands and interacts with the AI client or management functions.
 func (b *ircNetwork) handleCommand(target, message, sender, source string) {
 	isAdmin := b.IsAdmin(source)
+	message = b.expandAlias(message)
 
 	b.loginsMu.RLock()
 	isLoggedInAdmin := b.loggedInAdmins[adminSessionKey(b.name, sender)]
@@ -982,8 +999,8 @@ func (b *ircNetwork) handleCommand(target, message, sender, source string) {
 		return
 	}
 
-	// Handle !weather / !w [-f] <place> (Open-Meteo; comma in place is OK; -f = °F)
-	if word, args, _ := strings.Cut(message, " "); word == b.pfx()+"weather" || word == b.pfx()+"w" {
+	// Handle !weather [-f] <place> (Open-Meteo; comma in place is OK; -f = °F)
+	if word, args, _ := strings.Cut(message, " "); word == b.pfx()+"weather" {
 		if b.rateLimited(target, sender) {
 			return
 		}
@@ -1004,8 +1021,8 @@ func (b *ircNetwork) handleCommand(target, message, sender, source string) {
 		return
 	}
 
-	// Handle !latest / !latestversion <project|owner/repo|URL> (GitHub, GitLab, Codeberg, SourceForge, Repology)
-	if f := strings.Fields(message); len(f) > 0 && (f[0] == b.pfx()+"latest" || f[0] == b.pfx()+"latestversion") {
+	// Handle !latest <project|owner/repo|URL> (GitHub, GitLab, Codeberg, SourceForge, Repology)
+	if f := strings.Fields(message); len(f) > 0 && f[0] == b.pfx()+"latest" {
 		if b.rateLimited(target, sender) {
 			return
 		}
@@ -1057,8 +1074,8 @@ func (b *ircNetwork) handleCommand(target, message, sender, source string) {
 		return
 	}
 
-	// Handle !callsign / !qrz <call> (HamQTH, callook.info for US)
-	if f := strings.Fields(message); len(f) > 0 && (f[0] == b.pfx()+"callsign" || f[0] == b.pfx()+"qrz") {
+	// Handle !callsign <call> (HamQTH, callook.info for US)
+	if f := strings.Fields(message); len(f) > 0 && f[0] == b.pfx()+"callsign" {
 		if b.rateLimited(target, sender) {
 			return
 		}

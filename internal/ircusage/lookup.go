@@ -23,6 +23,19 @@ var about = map[string]string{
 	"ticket":  "Approve or cancel pending upload tickets (files/pastes waiting for staff approval).",
 }
 
+// Aliases are the short or second names of commands, without prefix. Mention a new one in the
+// command's row too (a test checks it).
+var Aliases = map[string]string{
+	"bm":            "bookmark",
+	"conv":          "convert",
+	"host":          "hostcheck",
+	"ip":            "ipcheck",
+	"latestversion": "latest",
+	"qrz":           "callsign",
+	"rem":           "reminder",
+	"w":             "weather",
+}
+
 func init() {
 	// Keep every listing (CLI reference and IRC !help) alphabetical.
 	for _, ls := range [][]line{userLines, adminLines} {
@@ -58,6 +71,9 @@ func Names(admin bool) []string {
 // explanation. ok is false when the command is unknown.
 func Lookup(name string) (rows []Row, intro string, ok bool) {
 	name = strings.ToLower(strings.TrimPrefix(name, "!"))
+	if full, ok := Aliases[name]; ok {
+		name = full
+	}
 	for _, set := range []struct {
 		ls    []line
 		admin bool

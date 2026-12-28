@@ -101,7 +101,7 @@ Command **prefix** (default `!`) and the AI trigger name (default `ask`) are set
 | `!ask <query>` | Asks the AI; same behavior as the configured command name. |
 | `!bc <expr>` | Evaluates a math expression (e.g. `5+5`). |
 | `!news [limit]` | Fetches recent items from the configured RSS database in channels where news is enabled (limit 1–10). |
-| `!bookmark` | `ADD <URL> [nickname]` or `FIND <text>` to add or search bookmarks. |
+| `!bookmark` | `ADD <URL> [nickname]` or `FIND <text>` to add or search bookmarks. Alias `!bm`. |
 | `!uptime` | Application uptime and current IRC session uptime. |
 | `!spec` | Shows the system prompt spec string used for AI replies. |
 | `!paste` | Generates a secure, temporary link to upload a text paste. |
@@ -110,7 +110,7 @@ Command **prefix** (default `!`) and the AI trigger name (default `ask`) are set
 | `!euro` | Euro / forex panel. |
 | `!peso` | Argentine peso view. |
 | `!crypto` | Crypto market view. |
-| `!reminder` | `add <note>`, `del <id>`, or `list` (per-user reminders). |
+| `!reminder` | `add <note>`, `del <id>`, or `list` (per-user reminders). Alias `!rem`. |
 | `!chanstats [#chan] [days]` | Channel activity from the daily logs: a colored 24-hour busy-hours bar (`00h`–`24h`, bot local time), busiest/quietest hour, peak weekday and top 5 talkers. Defaults to the current channel and 7 days (max 30); only reads plain `logs/*.log`, not archived `.gz`. |
 | `!lurk join <class>` / `!lurk [nick]` | LurkQuest: create your hero in a game channel, or show one. Also works by private message. The hero is yours by services login, nick, or host/ident when you come back as `Nick_` or `Nick444`. |
 | `!lurk top\|quest\|gear\|badges\|side\|help` | Scoreboard, running quest, gear, personal achievements, light/grey/shadow side, and the rules. `help badges` lists every achievement; `help events` and `help fights` explain blessings, curses, duels, raids, quests and sides; `help <event>` just one. |
