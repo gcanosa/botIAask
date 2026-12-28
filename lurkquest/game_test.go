@@ -92,14 +92,17 @@ func TestNickFollowsAndGhostLogin(t *testing.T) {
 	if p := g.players["alice"]; p.as != "alice|away" || p.TTL != 630 {
 		t.Fatalf("rename: %+v", p)
 	}
-	if g.Arrive("alice") {
+	if g.Arrive(Who{Nick: "alice"}) {
 		t.Fatal("somebody else took over a hero that is being played")
 	}
 	if err := g.Join("alice", "Thief"); err == nil {
 		t.Fatal("joined with the nick of a hero that is being played")
 	}
-	g.Leave("alice|away", Quit)
-	if g.Arrive("alice_") || !g.Rename("alice_", "Alice") {
+	if heir := g.Leave("alice|away", Quit); heir != "alice" { // waiting there since the Arrive above
+		t.Fatalf("the hero went to %q", heir)
+	}
+	g.Leave("alice", Quit)
+	if g.Arrive(Who{Nick: "alice_"}) || !g.Rename("alice_", "Alice") {
 		t.Fatal("taking your nick back must bring the hero back")
 	}
 	if got := g.Playing(); len(got) != 1 || got[0] != "Alice" {
@@ -312,7 +315,7 @@ func TestOutage(t *testing.T) {
 	if out := g.Take(); len(out) != 1 || !strings.Contains(out[0].Text, "goes on") {
 		t.Fatalf("said: %+v", out)
 	}
-	if !g.Arrive("bob") {
+	if !g.Arrive(Who{Nick: "bob"}) {
 		t.Fatal("bob came back later but is not playing")
 	}
 
@@ -321,7 +324,7 @@ func TestOutage(t *testing.T) {
 	if err := g.Edit("carol", Change{Nick: "erin", Class: "x", Side: "grey"}); err != nil {
 		t.Fatal(err)
 	}
-	if g.Arrive("carol_away") || !g.Arrive("erin") {
+	if g.Arrive(Who{Nick: "carol_away"}) || !g.Arrive(Who{Nick: "erin"}) {
 		t.Fatal("hand-over ignored")
 	}
 }
@@ -344,5 +347,24 @@ func TestRules(t *testing.T) {
 		if len(l) > 400 {
 			t.Fatalf("%d bytes do not fit in one IRC line: %s", len(l), l)
 		}
+	}
+}
+
+func TestTopic(t *testing.T) {
+	long := strings.Repeat("n", 29)
+	g := quiet(t, long+"1", long+"2", long+"3", long+"4", "zero")
+	if topic, leader := g.Topic(); leader != "" || !strings.HasSuffix(topic, "join <class>") {
+		t.Fatalf("nobody has a level yet: %q %q", topic, leader)
+	}
+	for i, level := range []int{40, 99, 98, 97} {
+		p := g.players[long+string(rune('1'+i))]
+		p.Level, p.Class = level, strings.Repeat("c", maxClass)
+	}
+	topic, leader := g.Topic()
+	if leader != long+"2" || !strings.Contains(topic, "2. "+long+"3 (98) · 3. "+long+"4 (97)") || strings.Contains(topic, long+"1") {
+		t.Fatalf("%q", topic)
+	}
+	if len(topic) > 307 { // a common TOPICLEN
+		t.Fatalf("%d bytes with the longest names", len(topic))
 	}
 }

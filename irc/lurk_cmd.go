@@ -15,14 +15,18 @@ import (
 	"botIAask/internal/guard"
 	"botIAask/internal/ircfold"
 	"botIAask/lurkquest"
+
+	"github.com/ergochat/irc-go/ircmsg"
 )
 
 const (
 	lurkTick     = 5 * time.Second
 	lurkSave     = 30 * time.Second
 	lurkUpkeep   = 10 * time.Minute // how often the topic and +mnt are put back
+	lurkCrown    = time.Minute      // shortest time between topics for a new leader
 	lurkVoices   = 3                // nicks per MODE line: the most every server accepts
 	lurkChanMode = "+mnt"
+	lurkWhoToken = "77" // marks our WHOX replies
 )
 
 // lurkOpsGrace is how long services get to op the bot before it asks for it in the channel.
@@ -48,6 +52,10 @@ type lurkRun struct {
 	asked    string   // last topic sent; without ops the server refuses it
 	topic    string   // last topic the server confirmed, or found already right
 	badTopic bool     // somebody else changed it
+	leader   string   // in the last topic sent
+	nextLead time.Time
+	unknown  bool // just (re)joined: ask who is who
+	nextWho  time.Time
 	nextKeep time.Time
 }
 
@@ -212,7 +220,7 @@ func (b *ircNetwork) syncGames(joined string) {
 		tookOver, letGo := run.guest && !c.Guest, !run.guest && c.Guest
 		run.guest = c.Guest
 		if here := ircfold.Nick(joined) == key; here || fresh || tookOver {
-			run.resync, run.opless, run.muted = true, false, false
+			run.resync, run.unknown, run.opless, run.muted = true, true, false, false
 			run.game.Present(slices.DeleteFunc(b.members(c.Channel), b.isSelf))
 		}
 		run.mu.Unlock()
@@ -307,6 +315,7 @@ func (b *ircNetwork) runLurk(run *lurkRun) {
 // flushLurk sends what the game has to say, after looking after the channel.
 func (b *ircNetwork) flushLurk(run *lurkRun, now time.Time) {
 	b.keepLurkChannel(run, now)
+	b.askWho(run, now)
 	for _, l := range run.game.Take() {
 		if l.To == "" {
 			b.sendPrivmsg(run.channel, b.sanitize(l.Text))
@@ -317,9 +326,10 @@ func (b *ircNetwork) flushLurk(run *lurkRun, now time.Time) {
 }
 
 // keepLurkChannel is the bot's control over a game channel: +mnt, +v for whoever plays, and the
-// topic. The modes and a changed topic are put back every lurkUpkeep. Without ops it waits for them.
+// topic. The modes and a changed topic are put back every lurkUpkeep; a new leader is in the topic at
+// once. Without ops it waits for them.
 func (b *ircNetwork) keepLurkChannel(run *lurkRun, now time.Time) {
-	want := run.game.Topic()
+	want, leader := run.game.Topic()
 	run.mu.Lock()
 	if run.guest || run.opless || b.memberCount(run.channel) == 0 {
 		run.mu.Unlock()
@@ -328,7 +338,8 @@ func (b *ircNetwork) keepLurkChannel(run *lurkRun, now time.Time) {
 	voice := run.voice
 	run.voice = nil
 	upkeep := run.resync || !now.Before(run.nextKeep)
-	topic := upkeep && (run.badTopic || want != run.topic)
+	crowned := leader != run.leader && !now.Before(run.nextLead)
+	topic := (upkeep || crowned) && (run.badTopic || want != run.topic)
 	if run.resync {
 		voice = run.game.Playing()
 	}
@@ -336,7 +347,7 @@ func (b *ircNetwork) keepLurkChannel(run *lurkRun, now time.Time) {
 		run.resync, run.nextKeep = false, now.Add(lurkUpkeep)
 	}
 	if topic {
-		run.asked = want
+		run.asked, run.leader, run.nextLead = want, leader, now.Add(lurkCrown)
 	}
 	run.mu.Unlock()
 
@@ -348,6 +359,30 @@ func (b *ircNetwork) keepLurkChannel(run *lurkRun, now time.Time) {
 	}
 	if topic {
 		b.chanop("TOPIC", run.channel, want)
+	}
+}
+
+// askWho asks for the user, host and login of everybody in the channel: after joining it, and
+// regularly on a network that has logins but doesn't tell about them itself.
+func (b *ircNetwork) askWho(run *lurkRun, now time.Time) {
+	if b.memberCount(run.channel) == 0 {
+		return
+	}
+	caps := b.conn.AcknowledgedCaps()
+	_, onJoin := caps["extended-join"]
+	_, onLogin := caps["account-notify"]
+	_, whox := b.conn.ISupport()["WHOX"]
+	run.mu.Lock()
+	ask := run.unknown || whox && !(onJoin && onLogin) && !now.Before(run.nextWho)
+	if ask {
+		run.unknown, run.nextWho = false, now.Add(lurkUpkeep)
+	}
+	run.mu.Unlock()
+	switch {
+	case ask && whox:
+		b.chanop("WHO", run.channel, "%tcuhna,"+lurkWhoToken)
+	case ask:
+		b.chanop("WHO", run.channel)
 	}
 }
 
@@ -383,15 +418,45 @@ func (r *lurkRun) addVoice(nick string) {
 	r.poke()
 }
 
-func (b *ircNetwork) lurkJoined(channel, nick string) {
-	run := b.lurk(channel)
-	if run == nil || b.isSelf(nick) { // our own join is handled when the member list is in (366)
+// lurkWho is the sender of a message. Only an extended JOIN and ACCOUNT carry the login; "*" is none.
+func lurkWho(e ircmsg.Message, account string) lurkquest.Who {
+	nuh, _ := e.NUH()
+	return lurkquest.Who{Nick: nuh.Name, User: nuh.User, Host: nuh.Host, Account: strings.TrimPrefix(account, "*")}
+}
+
+func (b *ircNetwork) lurkJoined(e ircmsg.Message) {
+	run := b.lurk(e.Params[0])
+	account := ""
+	if len(e.Params) >= 3 { // extended-join
+		account = e.Params[1]
+	}
+	who := lurkWho(e, account)
+	if run == nil || b.isSelf(who.Nick) { // our own join is handled when the member list is in (366)
 		return
 	}
-	if run.game.Arrive(nick) {
-		run.addVoice(nick)
+	if run.game.Arrive(who) {
+		run.addVoice(who.Nick)
+	} else { // their login may tell, where askWho has to ask for it; a wave of joins asks once
+		run.mu.Lock()
+		if soon := time.Now().Add(lurkSave); run.nextWho.After(soon) {
+			run.nextWho = soon
+		}
+		run.mu.Unlock()
 	}
 	run.poke()
+}
+
+// lurkKnown passes on what the server says about somebody: a login (ACCOUNT), a new host (CHGHOST)
+// or a WHO reply. channel is "" for all.
+func (b *ircNetwork) lurkKnown(channel string, who lurkquest.Who) {
+	if b.isSelf(who.Nick) {
+		return
+	}
+	for _, run := range b.lurkRuns() {
+		if (channel == "" || ircfold.Nick(run.channel) == ircfold.Nick(channel)) && run.game.Identify(who) {
+			run.addVoice(who.Nick)
+		}
+	}
 }
 
 func (b *ircNetwork) lurkLeft(channel, nick string, how int) {
@@ -401,7 +466,9 @@ func (b *ircNetwork) lurkLeft(channel, nick string, how int) {
 	case b.isSelf(nick):
 		run.game.Gone()
 	default:
-		run.game.Leave(nick, how)
+		if heir := run.game.Leave(nick, how); heir != "" {
+			run.addVoice(heir)
+		}
 		run.poke()
 	}
 }
@@ -452,7 +519,7 @@ func (b *ircNetwork) lurkTopic(channel, by, text string) {
 	if run == nil {
 		return
 	}
-	right := run.game.Topic()
+	right, _ := run.game.Topic()
 	run.mu.Lock()
 	if by != "" && b.isSelf(by) { // confirmed; the text may be cut to the server's length
 		run.topic, run.badTopic = run.asked, false
@@ -590,6 +657,14 @@ func (b *ircNetwork) handleLurkCommand(target, sender string, args []string) {
 		}
 	case "gear":
 		reply(run.game.Gear(who))
+	case "badges", "achievements":
+		lines, err := run.game.Badges(who, !ircChannelTarget(target)) // all of them only in private
+		if err != nil {
+			reply("", err)
+		}
+		for _, l := range lines {
+			say(l)
+		}
 	case "quest":
 		say(run.game.Quest())
 	case "side":

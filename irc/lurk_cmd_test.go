@@ -1,6 +1,7 @@
 package irc
 
 import (
+	"fmt"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -99,6 +100,9 @@ func TestLurkChannelControl(t *testing.T) {
 	if has(out, "PRIVMSG #idle", "keep silent")() {
 		t.Fatal("the long help went to the channel")
 	}
+
+	fire(n, "carol!u@h", "PRIVMSG", "bot", "!lurk badges")
+	waitFor(t, "badges", has(out, "PRIVMSG carol", "BADGES", "carol"))
 
 	// A foreign topic is put back at the next upkeep, not before.
 	topics := count(out, "TOPIC")
@@ -256,5 +260,75 @@ func TestLurkReconnectMuted(t *testing.T) {
 	time.Sleep(30 * time.Millisecond)
 	if count(out, "DAWN") != 2 {
 		t.Fatal("dawn repeated")
+	}
+}
+
+// Who somebody is reaches the game from a WHO reply, an extended JOIN, a login and a host change.
+func TestLurkWho(t *testing.T) {
+	n, out := lurkNetwork(t, config.ChannelGame{Channel: "#idle"})
+	enter(n, "#idle", "@bot ann")
+	waitFor(t, "who is who", has(out, "WHO #idle"))
+	run := n.lurk("#idle")
+	playing := func(want string) {
+		t.Helper()
+		if got := strings.Join(run.game.Playing(), " "); got != want {
+			t.Fatalf("playing: %q, want %q", got, want)
+		}
+	}
+	fire(n, "ann!~a@h1", "PRIVMSG", "bot", "!lurk join Tester")
+	waitFor(t, "hero", func() bool { return len(run.game.Playing()) == 1 })
+	fire(n, "srv", "354", "bot", lurkWhoToken, "#Idle", "~a", "h1", "ann", "0")
+	fire(n, "ann!~a@h1", "CHGHOST", "~a", "cloak.ann")
+
+	// The new connection is in before the old one times out.
+	fire(n, "ann444!~a@cloak.ann", "JOIN", "#idle", "*", "Ann")
+	playing("ann")
+	fire(n, "ann!~a@cloak.ann", "QUIT", "Ping timeout")
+	playing("ann444")
+	waitFor(t, "voice for the new nick", has(out, "MODE #idle +v ann444"))
+	fire(n, "ann444!~a@cloak.ann", "NICK", "ann")
+	fire(n, "ann!~a@cloak.ann", "ACCOUNT", "AnnaK")
+	fire(n, "ann!~a@cloak.ann", "QUIT", "bye")
+
+	fire(n, "other!~o@h2", "JOIN", "#idle", "AnnaK", "Ann")
+	playing("other")
+	fire(n, "other!~o@h2", "QUIT", "bye")
+	fire(n, "third!~o@h3", "JOIN", "#idle") // no extended-join here
+	fire(n, "srv", "352", "bot", "#idle", "~o", "h3", "srv", "third", "H", "0 x")
+	playing("")
+	fire(n, "srv", "354", "bot", lurkWhoToken, "#idle", "~o", "h3", "third", "AnnaK")
+	playing("third")
+}
+
+func TestLurkTopicFollowsLeader(t *testing.T) {
+	n, out := lurkNetwork(t, config.ChannelGame{Channel: "#idle"})
+	enter(n, "#idle", "@bot alice bob")
+	waitFor(t, "first topic", has(out, "TOPIC #idle"))
+	run, now := n.lurk("#idle"), time.Now()
+	for _, nick := range []string{"alice", "bob"} {
+		if err := run.game.Join(nick, "Tester"); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for i, c := range []struct {
+		nick  string
+		level int
+		after time.Duration // since the start; the regular upkeep is far away
+		want  int           // new topics
+	}{
+		{"alice", 5, 2 * time.Minute, 1},
+		{"alice", 6, 4 * time.Minute, 0}, // the same leader can wait
+		{"bob", 7, 4 * time.Minute, 1},
+		{"alice", 8, 4*time.Minute + 5*time.Second, 0}, // too soon after bob
+		{"alice", 8, 5 * time.Minute, 1},
+	} {
+		if err := run.game.Edit(c.nick, lurkquest.Change{Nick: c.nick, Class: "Tester", Side: "grey", Level: c.level}); err != nil {
+			t.Fatal(err)
+		}
+		was := count(out, "TOPIC")
+		n.keepLurkChannel(run, now.Add(c.after))
+		if got := count(out, "TOPIC") - was; got != c.want || c.want == 1 && !has(out, "TOPIC", c.nick, fmt.Sprintf(", level %d", c.level))() {
+			t.Fatalf("step %d: %d topics, want %d", i, got, c.want)
+		}
 	}
 }

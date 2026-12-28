@@ -1004,11 +1004,17 @@
 
                     <form id="lurk-edit" class="card hidden" onsubmit="lurkEditSave(event)">
                         <h3 class="card-title">Edit <span id="lurk-edit-name"></span></h3>
-                        <p id="lurk-edit-gear" class="card-desc form-group"></p>
+                        <p id="lurk-edit-host" class="card-desc"></p>
+                        <p id="lurk-edit-gear" class="card-desc"></p>
+                        <p id="lurk-edit-badges" class="card-desc form-group"></p>
                         <div class="form-row">
                             <div class="field">
                                 <label for="lurk-edit-nick">Nick (owner)</label>
                                 <input type="text" id="lurk-edit-nick" class="input" maxlength="64" autocomplete="off" required>
+                            </div>
+                            <div class="field">
+                                <label for="lurk-edit-account">Login (services account)</label>
+                                <input type="text" id="lurk-edit-account" class="input" maxlength="64" autocomplete="off" placeholder="none yet">
                             </div>
                             <div class="field field--grow">
                                 <label for="lurk-edit-class">Class</label>
@@ -1050,6 +1056,7 @@
                                         <th class="ta-r">Level</th>
                                         <th>Next level</th>
                                         <th class="ta-r">Gear</th>
+                                        <th class="ta-r">Badges</th>
                                         <th class="ta-r">Won / lost</th>
                                         <th class="ta-r">Lurked</th>
                                         <th class="ta-r" title="Time added by fines for talking, leaving and changing nick">Fines</th>

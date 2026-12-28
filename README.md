@@ -112,8 +112,8 @@ Command **prefix** (default `!`) and the AI trigger name (default `ask`) are set
 | `!crypto` | Crypto market view. |
 | `!reminder` | `add <note>`, `del <id>`, or `list` (per-user reminders). |
 | `!chanstats [#chan] [days]` | Channel activity from the daily logs: a colored 24-hour busy-hours bar (`00h`–`24h`, bot local time), busiest/quietest hour, peak weekday and top 5 talkers. Defaults to the current channel and 7 days (max 30); only reads plain `logs/*.log`, not archived `.gz`. |
-| `!lurk join <class>` / `!lurk [nick]` | LurkQuest: create your hero in a game channel, or show one. Also works by private message. |
-| `!lurk top\|quest\|gear\|side\|help` | Scoreboard, running quest, gear, light/grey/shadow side, and the rules. `help events` and `help fights` explain blessings, curses, duels, raids, quests and sides; `help <event>` just one. |
+| `!lurk join <class>` / `!lurk [nick]` | LurkQuest: create your hero in a game channel, or show one. Also works by private message. The hero is yours by services login, nick, or host/ident when you come back as `Nick_` or `Nick444`. |
+| `!lurk top\|quest\|gear\|badges\|side\|help` | Scoreboard, running quest, gear, personal achievements, light/grey/shadow side, and the rules. `help badges` lists every achievement; `help events` and `help fights` explain blessings, curses, duels, raids, quests and sides; `help <event>` just one. |
 | `!help [command]` | Alphabetical list of commands; `!help <command>` (e.g. `!help gh`) shows its usage lines and a short explanation. |
 
 ### Admin Commands

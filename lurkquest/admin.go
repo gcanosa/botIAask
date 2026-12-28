@@ -27,11 +27,14 @@ type Hero struct {
 	Progress int      `json:"progress"` // percent of the current level
 	Gear     int      `json:"gear"`
 	Items    []string `json:"items"`
+	Badges   []string `json:"badges"`
 	Wins     int      `json:"wins"`
 	Losses   int      `json:"losses"`
 	Lurked   float64  `json:"lurked"`
 	Fines    float64  `json:"fines"`
 	Seen     int64    `json:"seen"`
+	Account  string   `json:"account"` // services login it is bound to
+	Host     string   `json:"host"`    // user@host last seen
 }
 
 // Realm is a snapshot of a whole game, heroes best first.
@@ -53,12 +56,18 @@ func (g *Game) Realm() Realm {
 	r := Realm{Heroes: []Hero{}, News: append([]News{}, g.news...)}
 	for _, p := range ranked(g.players) {
 		h := Hero{Nick: p.Nick, As: p.as, Class: p.Class, Side: sideNames[p.Side+1], Level: p.Level, Next: p.TTL / g.set.Speed,
-			Progress: int(p.progress() * 100), Gear: p.gear(), Items: []string{}, Wins: p.Wins, Losses: p.Losses,
-			Lurked: p.Lurked, Fines: p.Fines / g.set.Speed, Seen: p.Seen}
+			Progress: int(p.progress() * 100), Gear: p.gear(), Items: []string{}, Badges: []string{}, Wins: p.Wins, Losses: p.Losses,
+			Lurked: p.Lurked, Fines: p.Fines / g.set.Speed, Seen: p.Seen, Account: p.Account}
+		if p.Host != "" {
+			h.Host = p.User + "@" + p.Host
+		}
 		for i, it := range p.Gear {
 			if it.Level > 0 {
 				h.Items = append(h.Items, it.label(i))
 			}
+		}
+		for _, f := range p.feats() {
+			h.Badges = append(h.Badges, f.name+" ("+f.how+")")
 		}
 		r.Heroes = append(r.Heroes, h)
 	}
@@ -75,11 +84,12 @@ func (g *Game) Realm() Realm {
 // Change is an admin's edit of one hero. Nick hands the hero to another nick; a nil Next leaves
 // the time to the next level alone.
 type Change struct {
-	Nick  string   `json:"nick"`
-	Class string   `json:"class"`
-	Side  string   `json:"side"`
-	Level int      `json:"level"`
-	Next  *float64 `json:"next"` // real seconds
+	Nick    string   `json:"nick"`
+	Class   string   `json:"class"`
+	Side    string   `json:"side"`
+	Level   int      `json:"level"`
+	Next    *float64 `json:"next"`    // real seconds
+	Account string   `json:"account"` // "" = the next login that plays it under its own nick
 }
 
 const maxLevel = 1000
@@ -98,6 +108,8 @@ func (g *Game) Edit(nick string, c Change) error {
 		return !unicode.IsPrint(r) || strings.ContainsRune(" ,*?!@#:", r)
 	}):
 		return errors.New("invalid nick")
+	case len(c.Account) > 64 || strings.ContainsFunc(c.Account, func(r rune) bool { return !unicode.IsPrint(r) || r == ' ' }):
+		return errors.New("invalid login")
 	case from != to && g.players[to] != nil:
 		return fmt.Errorf("%s already has a hero", c.Nick)
 	case class == "":
@@ -116,12 +128,16 @@ func (g *Game) Edit(nick string, c Change) error {
 	if from != to {
 		delete(g.players, from)
 		g.players[to] = p
-		p.Last = "" // or the old owner would get it back
+		p.Last, p.User, p.Host = "", "", "" // or the old owner would get it back
 		if q := g.quest; q != nil {
 			if i := slices.Index(q.Heroes, from); i >= 0 {
 				q.Heroes[i] = to
 			}
 		}
+	}
+	if from != to || !same(p.Account, c.Account) {
+		p.Account = c.Account
+		p.hold = evidence(p, g.who[ircfold.Nick(p.as)])
 	}
 	g.changed = true
 	return nil

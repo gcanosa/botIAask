@@ -122,9 +122,9 @@ func (g *Game) Status(nick string) (string, error) {
 	if p.as == "" {
 		state = paint(grey, "○ offline")
 	}
-	return fmt.Sprintf("%s%s · level %s · %s%s %.0f%% · level %d in %s · gear %d · %s side · %d won, %d lost · lurked %s · %s",
+	return fmt.Sprintf("%s%s · level %s · %s%s %.0f%% · level %d in %s · gear %d · %s side · %d won, %d lost · %s · lurked %s · %s",
 		badge("⚔ HERO", yellow), title(p), bold(p.Level), paint(green, strings.Repeat("▰", full)), paint(grey, strings.Repeat("▱", 10-full)), done*100,
-		p.Level+1, g.dur(p.TTL), p.gear(), sideNames[p.Side+1], p.Wins, p.Losses, span(p.Lurked), state), nil
+		p.Level+1, g.dur(p.TTL), p.gear(), sideNames[p.Side+1], p.Wins, p.Losses, plural(len(p.Won), "badge", "badges"), span(p.Lurked), state), nil
 }
 
 // Gear lists what one hero wears; the colour is the tier.
@@ -183,19 +183,28 @@ func (g *Game) top(n int) []string {
 	return out
 }
 
-// Topic is the channel topic: how to join and who leads.
-func (g *Game) Topic() string {
+// Topic is the channel topic: how to join and the top 3. The scores come last, for servers that cut
+// it. leader is "" until somebody has a level.
+func (g *Game) Topic() (text, leader string) {
 	g.mu.Lock()
 	defer g.mu.Unlock()
-	t := badge("⚔ LURKQUEST", yellow) + "Stay connected, keep quiet, level up."
-	if all := ranked(g.players); len(all) > 0 && all[0].Level > 0 {
-		t += fmt.Sprintf(" · %s %s, level %d", paint(yellow, "♛"), title(all[0]), all[0].Level)
+	text = badge("⚔ LURKQUEST", yellow) + "Stay connected, keep quiet, level up. · Play: " + g.set.How
+	for i, p := range ranked(g.players) {
+		if i == 3 || p.Level == 0 {
+			break
+		}
+		if i == 0 {
+			leader = p.Nick
+			text += fmt.Sprintf(" · %s %s, level %d", paint(yellow, "♛"), title(p), p.Level)
+		} else {
+			text += fmt.Sprintf(" · %d. %s (%d)", i+1, p.Nick, p.Level)
+		}
 	}
-	return t + " · Play: " + g.set.How
+	return text, leader
 }
 
 // Rules explains the game in a few lines. topic is "" for the basics, "events", "fights" (and
-// sides) or the name of one event.
+// sides), "badges" or the name of one event.
 func (g *Game) Rules(cmd, topic string) []string {
 	g.mu.Lock()
 	defer g.mu.Unlock()
@@ -215,6 +224,8 @@ func (g *Game) Rules(cmd, topic string) []string {
 		return append([]string{head}, out...)
 	case len(out) > 0:
 		return out
+	case topic == "badges":
+		return featRules()
 	case topic == "fights" || topic == "sides":
 		return []string{
 			badge("⚔ FIGHTS", purple) + "Your power is 1 + level + gear. Both sides roll up to their power and the higher roll wins, so a weak hero can be lucky: [12/30] is a roll of 12 with power 30.",
@@ -228,10 +239,10 @@ func (g *Game) Rules(cmd, topic string) []string {
 		fines = "Talking costs nothing here."
 	}
 	return []string{
-		badge("⚔ LURKQUEST", yellow) + "Stay in the channel and your hero levels up, finds gear, duels and goes on quests by itself. " + fines + " Your hero belongs to the nick you join with.",
-		fmt.Sprintf("%s join <class> · %s [nick] hero · %s top · %s gear [nick] · %s quest · %s side light|grey|shadow",
-			bold(cmd), bold(cmd), bold(cmd), bold(cmd), bold(cmd), bold(cmd)),
-		fmt.Sprintf("First level in %s, each one takes 15%% longer. More: %s · %s", g.dur(need(0)), bold(cmd+" help events"), bold(cmd+" help fights")),
+		badge("⚔ LURKQUEST", yellow) + "Stay in the channel and your hero levels up, finds gear, duels and goes on quests by itself. " + fines + " Your hero knows you by nick and login, or by host if you come back as Nick_ or Nick444.",
+		fmt.Sprintf("%s join <class> · %s [nick] hero · %s top · %s gear [nick] · %s badges [nick] · %s quest · %s side light|grey|shadow",
+			bold(cmd), bold(cmd), bold(cmd), bold(cmd), bold(cmd), bold(cmd), bold(cmd)),
+		fmt.Sprintf("First level in %s, each one takes 15%% longer. More: %s", g.dur(need(0)), bold(cmd+" help events|fights|badges")),
 	}
 }
 

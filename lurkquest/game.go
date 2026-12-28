@@ -68,9 +68,25 @@ type Player struct {
 	Seen   int64            `json:"seen"`
 	Last   string           `json:"last,omitempty"` // nick last in use, to find the hero again after an outage
 
+	// Who plays it, for somebody who comes back under another nick (who.go).
+	Account string `json:"account,omitempty"` // services login
+	User    string `json:"user,omitempty"`
+	Host    string `json:"host,omitempty"`
+
+	// For the feats (feats.go).
+	Won      map[string]int64 `json:"won,omitempty"` // feat id -> when (unix)
+	Quests   int              `json:"quests,omitempty"`
+	Raids    int              `json:"raids,omitempty"`    // won
+	Monsters int              `json:"monsters,omitempty"` // defeated
+	Calm     float64          `json:"calm,omitempty"`     // real seconds lurked since the last slip
+	Day      int64            `json:"day,omitempty"`      // last day here (days since 1970)
+	Streak   int              `json:"streak,omitempty"`   // days in a row
+
 	as    string  // nick in use in the channel now, "" = offline
+	hold  int     // how sure it is that they own the hero (who.go)
 	fined float64 // fines since the last tick, reported there in one notice
 	why   string
+	fresh []string // feats not announced yet
 }
 
 // Quest is a joint task: it succeeds when Left runs out before any of its heroes is fined.
@@ -85,9 +101,13 @@ type Quest struct {
 type Game struct {
 	mu      sync.Mutex
 	set     Settings
-	players map[string]*Player // by folded Player.Nick
-	online  map[string]*Player // by folded Player.as
+	players map[string]*Player            // by folded Player.Nick
+	online  map[string]*Player            // by folded Player.as
+	who     map[string]Who                // everybody in the channel, by folded nick
+	sure    *ttlcache.Cache[string, bool] // was told that a hero looks like theirs, by folded nick
 	quest   *Quest
+	today   int64 // last day the realm was alive, and the one before that (days since 1970)
+	before  int64
 	out     []Line
 	news    []News // newest last; not saved
 	changed bool
@@ -99,6 +119,8 @@ type Game struct {
 type saved struct {
 	Players map[string]*Player `json:"players"`
 	Quest   *Quest             `json:"quest,omitempty"`
+	Today   int64              `json:"today,omitempty"`
+	Before  int64              `json:"before,omitempty"`
 }
 
 // Load rebuilds a game from State; empty data starts a new realm.
@@ -113,7 +135,11 @@ func Load(data []byte) (*Game, error) {
 		set:     Settings{Speed: 1, Penalty: 1, Events: 1},
 		players: map[string]*Player{},
 		online:  map[string]*Player{},
+		who:     map[string]Who{},
+		sure:    &ttlcache.Cache[string, bool]{TTL: 10 * time.Minute, Max: 2048},
 		quest:   s.Quest,
+		today:   s.Today,
+		before:  s.Before,
 		greeted: &ttlcache.Cache[string, bool]{TTL: 24 * time.Hour, Max: 2048},
 		rnd:     rand.New(rand.NewPCG(rand.Uint64(), rand.Uint64())), //nolint:gosec // dice, not secrets
 	}
@@ -138,7 +164,7 @@ func (g *Game) State() ([]byte, error) {
 			delete(g.players, k)
 		}
 	}
-	data, err := json.Marshal(saved{g.players, g.quest})
+	data, err := json.Marshal(saved{g.players, g.quest, g.today, g.before})
 	if err == nil {
 		g.changed = false
 	}
@@ -230,32 +256,11 @@ func (g *Game) logout(nick string) *Player {
 	key := ircfold.Nick(nick)
 	p := g.online[key]
 	if p != nil {
-		p.as, p.fined = "", 0
+		p.as, p.fined, p.hold = "", 0, stranger
 		delete(g.online, key)
 		g.changed = true
 	}
 	return p
-}
-
-// offline returns the hero that nick brings online: its own one, or the one it was playing when
-// the bot or the player lost the connection. nil when that hero is already playing.
-func (g *Game) offline(nick string) *Player {
-	key := ircfold.Nick(nick)
-	if g.online[key] != nil {
-		return nil
-	}
-	if p := g.players[key]; p != nil {
-		if p.as != "" {
-			return nil
-		}
-		return p
-	}
-	for _, p := range g.players {
-		if p.as == "" && ircfold.Nick(p.Last) == key && time.Since(time.Unix(p.Seen, 0)) < aliasFor {
-			return p
-		}
-	}
-	return nil
 }
 
 // Present matches the realm with the channel's full member list (the bot just joined, or the
@@ -272,19 +277,12 @@ func (g *Game) Present(nicks []string) {
 			g.logout(p.as)
 		}
 	}
-	woke := 0
-	for _, own := range []bool{true, false} { // a hero goes to its owner before a nick it was played under
-		for _, n := range nicks {
-			if (g.players[ircfold.Nick(n)] != nil) != own {
-				continue
-			}
-			if p := g.offline(n); p != nil {
-				g.login(p, n)
-				woke++
-			}
-		}
+	clear(g.who)
+	woke := false
+	for _, n := range nicks {
+		woke = g.settle(Who{Nick: n}) || woke
 	}
-	if woke > 0 {
+	if woke {
 		g.dawn()
 	}
 }
@@ -315,24 +313,22 @@ func (g *Game) Gone() {
 	for _, p := range g.roster() {
 		g.logout(p.as)
 	}
+	clear(g.who)
 	g.out = nil
 }
 
-// Arrive handles a JOIN. It reports whether nick is a hero who is now playing.
-func (g *Game) Arrive(nick string) bool {
+// Arrive handles a JOIN. It reports whether w is a hero who is now playing.
+func (g *Game) Arrive(w Who) bool {
 	g.mu.Lock()
 	defer g.mu.Unlock()
-	if p := g.offline(nick); p != nil {
-		g.login(p, nick)
-		if time.Since(time.Unix(p.Seen, 0)) > backAfter {
-			g.say("", fmt.Sprintf("%s%s is back, level %s in %s.", badge("◆ RETURN", teal), title(p), bold(p.Level+1), g.dur(p.TTL)))
-		}
+	if g.settle(w) {
+		g.welcomeBack(w.Nick)
 		return true
 	}
-	key := ircfold.Nick(nick)
-	if _, done := g.greeted.Get(key); g.set.Greet && !done && len(g.out) < 10 {
+	key := ircfold.Nick(w.Nick)
+	if _, done := g.greeted.Get(key); g.set.Greet && !done && len(g.out) < 10 && g.ghost(w) == nil {
 		g.greeted.Put(key, true)
-		g.say(nick, fmt.Sprintf("%sWelcome! This channel is an idle RPG: the less you say, the stronger you get. Start with %s · Rules: %s",
+		g.say(w.Nick, fmt.Sprintf("%sWelcome! This channel is an idle RPG: the less you say, the stronger you get. Start with %s · Rules: %s",
 			badge("⚔ LURKQUEST", yellow), bold(g.set.How), bold(g.set.Help)))
 	}
 	return false
@@ -346,34 +342,49 @@ const (
 	Split = 0 // netsplit: not the hero's fault
 )
 
-// Leave handles PART, QUIT and KICK.
-func (g *Game) Leave(nick string, how int) {
+// Leave handles PART, QUIT and KICK. It returns the nick that plays the hero from now on, if its
+// player is already back on a new connection.
+func (g *Game) Leave(nick string, how int) (heir string) {
 	g.mu.Lock()
 	defer g.mu.Unlock()
-	if p := g.online[ircfold.Nick(nick)]; p != nil {
-		p.Seen = time.Now().Unix()
-		g.fine(p, float64(how), "leaving")
-		g.logout(nick)
+	key := ircfold.Nick(nick)
+	delete(g.who, key)
+	p := g.online[key]
+	if p == nil {
+		return ""
 	}
+	p.Seen = time.Now().Unix()
+	if how == Split {
+		g.grant(p, "split")
+	}
+	g.slip(p, float64(how), "leaving")
+	g.logout(nick)
+	heir = g.heir(p)
+	if heir == "" || !g.settle(g.who[ircfold.Nick(heir)]) {
+		return ""
+	}
+	g.welcomeBack(heir)
+	return heir
 }
 
-// Rename follows a nick change: a hero keeps playing under the new nick for a fine, and somebody
-// who takes the nick of an offline hero (a ghosted reconnect) becomes that hero. It reports
+// Rename follows a nick change: a hero keeps playing under the new nick, for a fine unless that is
+// its own nick, and somebody who takes the nick of an offline hero becomes that hero. It reports
 // whether the latter happened.
 func (g *Game) Rename(from, to string) bool {
 	g.mu.Lock()
 	defer g.mu.Unlock()
-	if p := g.online[ircfold.Nick(from)]; p != nil {
-		delete(g.online, ircfold.Nick(from))
+	key := ircfold.Nick(from)
+	w := g.who[key]
+	w.Nick = to
+	delete(g.who, key)
+	if p := g.online[key]; p != nil {
+		delete(g.online, key)
 		g.login(p, to)
-		g.fine(p, 30, "changing nick")
-		return false
+		if !same(p.Nick, to) {
+			g.slip(p, 30, "changing nick")
+		}
 	}
-	if p := g.offline(to); p != nil {
-		g.login(p, to)
-		return true
-	}
-	return false
+	return g.settle(w)
 }
 
 // Talk fines nick for a line said in the channel, by its length.
@@ -381,8 +392,16 @@ func (g *Game) Talk(nick, text string) {
 	g.mu.Lock()
 	defer g.mu.Unlock()
 	if p := g.online[ircfold.Nick(nick)]; p != nil {
-		g.fine(p, float64(len([]rune(text))), "talking")
+		g.slip(p, float64(len([]rune(text))), "talking")
 	}
+}
+
+// slip is a fine for something p did, which also ends its silence.
+func (g *Game) slip(p *Player, base float64, why string) {
+	if base > 0 {
+		p.Calm = 0
+	}
+	g.fine(p, base, why)
 }
 
 // fine pushes p's next level away by base seconds, more at higher levels, and fails its quest.
@@ -399,6 +418,7 @@ func (g *Game) fine(p *Player, base float64, why string) {
 	p.why = why
 	if q := g.quest; q != nil && slices.Contains(q.Heroes, ircfold.Nick(p.Nick)) {
 		g.quest = nil
+		g.grant(p, "culprit")
 		g.say("", fmt.Sprintf("%s%s broke the silence by %s and the quest to %s is lost. The whole realm pays for it.",
 			badge("✖ QUEST FAILED", red), name(p), why, q.Goal))
 		for _, o := range g.roster() {
@@ -422,6 +442,8 @@ func (g *Game) Tick(elapsed time.Duration, now time.Time) {
 	for _, p := range heroes {
 		p.Seen = now.Unix()
 		p.Lurked += elapsed.Seconds()
+		p.Calm += elapsed.Seconds()
+		g.attend(p, now)
 		p.TTL -= dt
 	}
 	for _, p := range heroes {
@@ -445,6 +467,7 @@ func (g *Game) Tick(elapsed time.Duration, now time.Time) {
 			_ = e.run(g) // an event that can't happen now just doesn't
 		}
 	}
+	g.award(heroes)
 	if g.set.Board > 0 {
 		if g.toBoard -= elapsed; g.toBoard <= 0 {
 			g.toBoard = g.set.Board
@@ -528,12 +551,18 @@ func (g *Game) fight(p, foe *Player) {
 	}
 	p.Wins++
 	text := fmt.Sprintf("%sdefeats %s: level %d is %s closer.", head, vs, p.Level+1, paint(green, g.shift(p, -win)))
-	if foe != nil {
+	if foe == nil {
+		p.Monsters++
+	} else {
 		foe.Losses++
+		if foe.Level >= p.Level+10 {
+			g.grant(p, "upset")
+		}
 		slot := g.rnd.IntN(len(slots))
 		mine, theirs := &p.Gear[slot], &foe.Gear[slot]
 		switch {
 		case g.rnd.IntN(100) < 3-2*p.Side: // the shadow strikes harder
+			g.grant(p, "crit")
 			text += fmt.Sprintf(" Critical hit! %s falls back %s.", name(foe), paint(red, g.shift(foe, g.between(5, 20))))
 		case p.Level >= 10 && theirs.Level > mine.Level && g.rnd.IntN(20) == 0:
 			*mine, *theirs = *theirs, *mine
@@ -652,6 +681,7 @@ func (g *Game) raid() error {
 	}
 	for _, p := range a {
 		p.Wins++
+		p.Raids++
 		g.shift(p, -15)
 	}
 	for _, p := range b {
@@ -677,6 +707,7 @@ func (g *Game) sides() error {
 	slot := g.rnd.IntN(len(slots))
 	if foe := g.rival(p); foe != nil && foe.Gear[slot].Level > p.Gear[slot].Level {
 		p.Gear[slot], foe.Gear[slot] = foe.Gear[slot], p.Gear[slot]
+		g.grant(p, "thief")
 		g.say("", fmt.Sprintf("%s%s sneaks past %s and swaps gear in the dark: %s is theirs now.", badge("☾ SHADOW", grey), name(p), name(foe), p.Gear[slot].in(slot)))
 		return nil
 	}
@@ -720,6 +751,7 @@ func (g *Game) finishQuest(q *Quest) {
 		return
 	}
 	for _, p := range heroes {
+		p.Quests++
 		g.shift(p, -20)
 	}
 	g.say("", fmt.Sprintf("%s%s did it: they managed to %s! 20%% closer to their next level.", badge("✦ QUEST DONE", teal), names(heroes), q.Goal))
@@ -732,15 +764,32 @@ func (g *Game) Join(nick, class string) error {
 	g.mu.Lock()
 	defer g.mu.Unlock()
 	key := ircfold.Nick(nick)
-	if p := g.online[key]; p != nil {
-		return fmt.Errorf("you already play as %s", title(p))
+	w := g.who[key]
+	w.Nick = nick
+	if g.settle(w) {
+		return nil
+	}
+	cur := g.online[key]
+	if cur != nil && cur.hold > resembles {
+		return fmt.Errorf("you already play as %s", title(cur))
 	}
 	if p := g.players[key]; p != nil {
-		if p.as != "" {
-			return fmt.Errorf("the hero %s is being played by %s", p.Nick, p.as)
+		if foreign(p, w) {
+			return fmt.Errorf("the hero %s belongs to another login, take another nick", p.Nick)
 		}
-		g.login(p, nick)
-		return nil
+		return fmt.Errorf("the hero %s is being played by %s", p.Nick, p.as)
+	}
+	if p := cmp.Or(cur, g.ghost(w)); p != nil {
+		_, sure := g.sure.Get(key)
+		g.sure.Put(key, true)
+		switch {
+		case evidence(p, w) >= ownAccount:
+			return fmt.Errorf("your hero %s is still played by %s, it comes to you when they leave", p.Nick, p.as)
+		case !sure && p == cur:
+			return fmt.Errorf("you already play as %s. Not yours? Repeat the command to start your own hero", title(p))
+		case !sure:
+			return fmt.Errorf("%s looks like you, and comes to you when %s leaves. Not yours? Repeat the command to start your own hero", title(p), p.as)
+		}
 	}
 	class = cleanClass(class)
 	if class == "" {
@@ -751,7 +800,10 @@ func (g *Game) Join(nick, class string) error {
 	}
 	p := &Player{Nick: nick, Class: class, TTL: need(0), Seen: time.Now().Unix()}
 	g.players[key] = p
-	g.login(p, nick)
+	if cur != nil {
+		g.logout(nick)
+	}
+	g.settle(w)
 	g.say("", fmt.Sprintf("%s%s enters the realm! Level 1 in %s, if they can keep quiet.", badge("★ NEW HERO", yellow), title(p), g.dur(p.TTL)))
 	return nil
 }

@@ -468,13 +468,14 @@ func (b *Bot) buildNetwork(netCfg config.IRCNetworkConfig) *ircNetwork {
 
 	serverAddr := fmt.Sprintf("%s:%d", netCfg.Server, netCfg.Port)
 	n.conn = &ircevent.Connection{
-		Server:        serverAddr,
-		Nick:          netCfg.Nickname,
-		User:          netCfg.Nickname,
-		RealName:      netCfg.Nickname,
-		UseTLS:        netCfg.UseSSL,
-		Debug:         b.getCfg().Bot.Debug,
-		RequestCaps:   []string{"server-time", "message-tags", "sasl", capAccountReg, capAccountRegFinal},
+		Server:   serverAddr,
+		Nick:     netCfg.Nickname,
+		User:     netCfg.Nickname,
+		RealName: netCfg.Nickname,
+		UseTLS:   netCfg.UseSSL,
+		Debug:    b.getCfg().Bot.Debug,
+		RequestCaps: []string{"server-time", "message-tags", "sasl", capAccountReg, capAccountRegFinal,
+			"extended-join", "account-notify", "chghost"}, // who is who, for LurkQuest
 		ReconnectFreq: 30 * time.Second,
 		KeepAlive:     60 * time.Second,
 		Timeout:       30 * time.Second,
@@ -711,7 +712,7 @@ func (b *Bot) buildNetwork(netCfg config.IRCNetworkConfig) *ircNetwork {
 		}
 
 		n.recordSeen(sender, target, "join", "")
-		n.lurkJoined(target, sender)
+		n.lurkJoined(e)
 		if len(n.netCfg().Access) > 0 {
 			src := e.Source
 			guard.Go("channel access", func() { n.applyAccess(target, src) })
@@ -818,6 +819,33 @@ func (b *Bot) buildNetwork(netCfg config.IRCNetworkConfig) *ircNetwork {
 		if len(e.Params) >= 2 {
 			n.syncGuards(e.Params[1])
 			n.syncGames(e.Params[1])
+		}
+	})
+
+	// Who is who in a game channel: 352 RPL_WHOREPLY (no login), 354 RPL_WHOSPCRPL (WHOX, login "0"
+	// = none), and the changes the server announces.
+	n.conn.AddCallback("352", func(e ircmsg.Message) {
+		if len(e.Params) >= 6 {
+			n.lurkKnown(e.Params[1], lurkquest.Who{Nick: e.Params[5], User: e.Params[2], Host: e.Params[3]})
+		}
+	})
+	n.conn.AddCallback("354", func(e ircmsg.Message) {
+		if len(e.Params) >= 7 && e.Params[1] == lurkWhoToken {
+			who := lurkquest.Who{Nick: e.Params[5], User: e.Params[3], Host: e.Params[4]}
+			if e.Params[6] != "0" {
+				who.Account = e.Params[6]
+			}
+			n.lurkKnown(e.Params[2], who)
+		}
+	})
+	n.conn.AddCallback("ACCOUNT", func(e ircmsg.Message) {
+		if len(e.Params) >= 1 {
+			n.lurkKnown("", lurkWho(e, e.Params[0]))
+		}
+	})
+	n.conn.AddCallback("CHGHOST", func(e ircmsg.Message) {
+		if len(e.Params) >= 2 {
+			n.lurkKnown("", lurkquest.Who{Nick: e.Nick(), User: e.Params[0], Host: e.Params[1]})
 		}
 	})
 

@@ -5532,12 +5532,13 @@ function renderLurkRealm(d) {
     set('lurk-quest', d.quest ? lurkSpan(d.quest_left) : 'None', d.quest ? `left for ${d.questers} to ${d.quest}` : 'Needs two online heroes of level 5');
     lurkSetStatus('lurk-status', !d.running ? 'On hold: the game is off or the bot is not in the channel. Heroes and quest carry on when it is back.' : d.no_ops ? 'The bot is not an operator here: topic, modes and voices are on hold, and in a moderated channel nobody hears it.' : '', d.running && d.no_ops);
 
-    document.getElementById('lurk-hero-list').innerHTML = !lurkHeroes.length ? '<tr><td colspan="11" class="empty">No heroes yet. Players join with !lurk join &lt;class&gt;.</td></tr>' : lurkHeroes.map((h, i) => `<tr>
+    document.getElementById('lurk-hero-list').innerHTML = !lurkHeroes.length ? '<tr><td colspan="12" class="empty">No heroes yet. Players join with !lurk join &lt;class&gt;.</td></tr>' : lurkHeroes.map((h, i) => `<tr>
         <td class="ta-r">${i + 1}</td>
         <td><span class="lurk-dot" data-on="${h.as ? 1 : 0}" title="${h.as ? 'Lurking' : 'Offline'}"></span><span class="strong">${esc(h.nick)}</span> <span class="field-hint">the ${esc(h.class)}${h.as && h.as.toLowerCase() !== h.nick.toLowerCase() ? ', now as ' + esc(h.as) : ''}</span></td>
         <td class="ta-r">${h.level}</td>
         <td class="nowrap"><progress class="lurk-bar" max="100" value="${h.progress}" aria-label="Progress of ${esc(h.nick)}"></progress> ${lurkSpan(h.next)}</td>
         <td class="ta-r" title="${esc(h.items.join(', '))}">${h.gear}</td>
+        <td class="ta-r" title="${esc(h.badges.join(', '))}">${h.badges.length}</td>
         <td class="ta-r nowrap">${h.wins} / ${h.losses}</td>
         <td class="ta-r nowrap">${lurkSpan(h.lurked)}</td>
         <td class="ta-r nowrap">${lurkSpan(h.fines)}</td>
@@ -5576,8 +5577,10 @@ function lurkEdit(i) {
     const h = lurkHeroes[i];
     lurkEditing = { ...h, minutes: String(Math.round(h.next / 6) / 10) };
     document.getElementById('lurk-edit-name').textContent = h.nick;
+    document.getElementById('lurk-edit-host').textContent = h.host ? `${h.as ? 'Playing as ' + h.as : 'Last seen'} from ${h.host}.` : '';
     document.getElementById('lurk-edit-gear').textContent = h.items.length ? 'Wears ' + h.items.join(', ') + '.' : 'Wears nothing yet.';
-    ['nick', 'class', 'side', 'level'].forEach((f) => { document.getElementById('lurk-edit-' + f).value = h[f]; });
+    document.getElementById('lurk-edit-badges').textContent = h.badges.length ? 'Badges: ' + h.badges.join(', ') + '.' : 'No badges yet.';
+    ['nick', 'account', 'class', 'side', 'level'].forEach((f) => { document.getElementById('lurk-edit-' + f).value = h[f]; });
     document.getElementById('lurk-edit-next').value = lurkEditing.minutes;
     lurkSetStatus('lurk-edit-status', '');
     const form = document.getElementById('lurk-edit');
@@ -5595,7 +5598,7 @@ async function lurkEditSave(ev) {
     ev.preventDefault();
     if (!lurkEditing) return;
     const val = (f) => document.getElementById('lurk-edit-' + f).value.trim();
-    const hero = { nick: val('nick'), class: val('class'), side: val('side'), level: parseInt(val('level'), 10) };
+    const hero = { nick: val('nick'), account: val('account'), class: val('class'), side: val('side'), level: parseInt(val('level'), 10) };
     // The clock runs on while the form is open: only send it when it was changed.
     if (val('next') !== lurkEditing.minutes) hero.next = parseFloat(val('next')) * 60;
     if (await lurkAction({ action: 'edit', nick: lurkEditing.nick, hero }, `${hero.nick} saved.`, 'lurk-edit-status')) lurkEditCancel();
