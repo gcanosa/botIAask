@@ -982,12 +982,12 @@ func (b *ircNetwork) handleCommand(target, message, sender, source string) {
 		return
 	}
 
-	// Handle !weather [-f] <place> (Open-Meteo; comma in place is OK; -f = °F)
-	if strings.HasPrefix(message, b.pfx()+"weather") {
+	// Handle !weather / !w [-f] <place> (Open-Meteo; comma in place is OK; -f = °F)
+	if word, args, _ := strings.Cut(message, " "); word == b.pfx()+"weather" || word == b.pfx()+"w" {
 		if b.rateLimited(target, sender) {
 			return
 		}
-		b.handleWeatherArgs(target, sender, strings.TrimPrefix(message, b.pfx()+"weather"))
+		b.handleWeatherArgs(target, sender, args)
 		return
 	}
 
