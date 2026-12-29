@@ -87,7 +87,7 @@ All SQLite databases are created at first run in `data/`. Each subsystem owns it
 
 The `db/` package provides shared `OpenDB()` with connection pooling and WAL-mode pragmas.
 
-Notable columns: `reminders.owner_fold` (indexed, case-folded owner), `uploads.expires_at` (unix; the public paste list pages in SQL on it). `!seen` never stores or repeats private-message text, and repeats channel text only in the channel it was said in. The daemon holds an `flock` on the PID file (`WritePIDFile`); `PIDFileInUse` is the liveness check (a recorded pid alone can be reused by another process).
+Notable columns: `reminders.owner_fold` (indexed, case-folded owner), `uploads.expires_at` (unix; the public paste list pages in SQL on it). `!seen` never stores or repeats private-message text, and repeats channel text only in the channel it was said in. `seen` also keeps login, ident and host (`account`, `user`, `host`; from the message source and `account-tag`) only to spot the same person under another nick (`seenAlias`, `lurkquest.SamePerson`): never print them. `!tell` and reminders stay nick-only on purpose, a wrong guess would hand over private text. The daemon holds an `flock` on the PID file (`WritePIDFile`); `PIDFileInUse` is the liveness check (a recorded pid alone can be reused by another process).
 
 Schema migrations use `ALTER TABLE ADD COLUMN` with "duplicate column" error tolerance — errors are logged but don't abort startup.
 

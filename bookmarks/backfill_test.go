@@ -32,7 +32,7 @@ func TestBackfillLegacyNetwork(t *testing.T) {
 	if _, err := d.AddBookmark(testNet, "https://example.com/a", "alice", "host"); err != nil {
 		t.Fatal(err)
 	}
-	if err := d.RecordSeen(testNet, "alice", "#chan", "message", "more recent"); err != nil {
+	if err := d.RecordSeen(Seen{Network: testNet, Nick: "alice", Channel: "#chan", Action: "message", Message: "more recent"}); err != nil {
 		t.Fatal(err)
 	}
 

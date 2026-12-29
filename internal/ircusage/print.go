@@ -59,7 +59,7 @@ var userLines = []line{
 	{cmd: "!ping <host>", desc: "Single probe: RTT in ms, or unreachable"},
 	{cmd: "!reminder ...", desc: "add <time> <note> (time e.g. 30m/2h/3d, 0=on next join) | del <id> | list | read <id>. Alias !rem"},
 	{cmd: "!tell <nick> <msg>", desc: "Leave a message; delivered when that nick is next seen"},
-	{cmd: "!seen <nick>", desc: "Show when a nick was last active"},
+	{cmd: "!seen <nick>", desc: "When a nick was last active, or whether it is here now; follows nick changes and points out who looks like the same person"},
 	{cmd: "!chanstats [#chan] [days]", desc: "Channel activity from logs: colored 24h busy-hours bar, busiest hour/day, top talkers (default 7d, max 30)"},
 	{cmd: "!lurk join <class>", desc: "LurkQuest: create your hero in a game channel (also by private message to the bot)"},
 	{cmd: "!lurk [nick]", desc: "Your hero, or somebody else's: level, progress, gear total, duels"},

@@ -6,6 +6,7 @@ import (
 	"testing"
 	"time"
 
+	"botIAask/db"
 	_ "modernc.org/sqlite"
 )
 
@@ -79,10 +80,10 @@ func TestTellRoundTrip(t *testing.T) {
 
 func TestSeenUpsert(t *testing.T) {
 	d := newTestDB(t)
-	if err := d.RecordSeen(testNet, "Carol", "#chan", "message", "first"); err != nil {
+	if err := d.RecordSeen(Seen{Network: testNet, Nick: "Carol", Channel: "#chan", Action: "message", Message: "first"}); err != nil {
 		t.Fatal(err)
 	}
-	if err := d.RecordSeen(testNet, "carol", "#chan", "message", "second"); err != nil {
+	if err := d.RecordSeen(Seen{Network: testNet, Nick: "carol", Channel: "#chan", Action: "message", Message: "second"}); err != nil {
 		t.Fatal(err)
 	}
 	s, ok, err := d.GetSeen(testNet, "CAROL")
@@ -109,10 +110,10 @@ func TestBookmarkScopedByNetwork(t *testing.T) {
 
 func TestSeenScopedByNetwork(t *testing.T) {
 	d := newTestDB(t)
-	if err := d.RecordSeen("neta", "Dave", "#chan", "message", "on neta"); err != nil {
+	if err := d.RecordSeen(Seen{Network: "neta", Nick: "Dave", Channel: "#chan", Action: "message", Message: "on neta"}); err != nil {
 		t.Fatal(err)
 	}
-	if err := d.RecordSeen("netb", "Dave", "#chan", "message", "on netb"); err != nil {
+	if err := d.RecordSeen(Seen{Network: "netb", Nick: "Dave", Channel: "#chan", Action: "message", Message: "on netb"}); err != nil {
 		t.Fatal(err)
 	}
 	sa, ok, err := d.GetSeen("neta", "dave")
@@ -185,8 +186,8 @@ func TestSeenScrubsPrivateText(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	_ = d.RecordSeen(testNet, "dave", "", "message", "secret pm")
-	_ = d.RecordSeen(testNet, "erin", "#chan", "message", "public line")
+	_ = d.RecordSeen(Seen{Network: testNet, Nick: "dave", Channel: "", Action: "message", Message: "secret pm"})
+	_ = d.RecordSeen(Seen{Network: testNet, Nick: "erin", Channel: "#chan", Action: "message", Message: "public line"})
 	d.Close()
 	d, err = NewDatabase(path)
 	if err != nil {
@@ -226,5 +227,32 @@ func TestOpenUpgradesPreOwnerFoldDatabase(t *testing.T) {
 	got, err := d.ListReminders("libera", "old{nick}")
 	if err != nil || len(got) != 1 || got[0].Note != "from the old schema" {
 		t.Fatalf("old reminder not found after upgrade: %+v %v", got, err)
+	}
+}
+
+// A database from before !seen knew who somebody is keeps its rows and gains the columns, once.
+func TestSeenIdentityMigration(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "old.db")
+	old, err := db.OpenDatabase(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := old.Exec(`CREATE TABLE seen (network TEXT NOT NULL DEFAULT '', nick_fold TEXT NOT NULL, nick TEXT NOT NULL,
+		channel TEXT, action TEXT, message TEXT, last_seen DATETIME NOT NULL, PRIMARY KEY (network, nick_fold))`); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := old.Exec(`INSERT INTO seen VALUES (?, 'bob', 'Bob', '#c', 'message', 'hi', ?)`, testNet, time.Now()); err != nil {
+		t.Fatal(err)
+	}
+	old.Close()
+	for range 2 {
+		d, err := NewDatabase(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if s, ok, err := d.GetSeen(testNet, "bob"); err != nil || !ok || s.Message != "hi" || s.Host != "" {
+			t.Fatalf("%+v %v %v", s, ok, err)
+		}
+		d.Close()
 	}
 }

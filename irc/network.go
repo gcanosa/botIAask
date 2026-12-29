@@ -475,7 +475,7 @@ func (b *Bot) buildNetwork(netCfg config.IRCNetworkConfig) *ircNetwork {
 		UseTLS:   netCfg.UseSSL,
 		Debug:    b.getCfg().Bot.Debug,
 		RequestCaps: []string{"server-time", "message-tags", "sasl", capAccountReg, capAccountRegFinal,
-			"extended-join", "account-notify", "chghost"}, // who is who, for LurkQuest
+			"extended-join", "account-notify", "account-tag", "chghost"}, // who is who: LurkQuest, !seen
 		ReconnectFreq: 30 * time.Second,
 		KeepAlive:     60 * time.Second,
 		Timeout:       30 * time.Second,
@@ -643,7 +643,7 @@ func (b *Bot) buildNetwork(netCfg config.IRCNetworkConfig) *ircNetwork {
 					b.tracker.LogAction(n.name, sender)
 				}
 				ch, reply := seenTargets(target, sender)
-				n.recordSeen(sender, ch, "action", actionMsg)
+				n.recordSeen(e, ch, "action", actionMsg)
 				n.deliverTellsAsync(sender, reply)
 				n.lurkSaid(target, sender, "* "+actionMsg)
 			} else {
@@ -655,7 +655,7 @@ func (b *Bot) buildNetwork(netCfg config.IRCNetworkConfig) *ircNetwork {
 				b.tracker.LogMessage(n.name, sender)
 			}
 			ch, reply := seenTargets(target, sender)
-			n.recordSeen(sender, ch, "message", message)
+			n.recordSeen(e, ch, "message", message)
 			// In a PM, Params[0] is the bot's own nick: replies must go back to the sender.
 			cmdTarget := target
 			if !ircChannelTarget(target) {
@@ -711,7 +711,7 @@ func (b *Bot) buildNetwork(netCfg config.IRCNetworkConfig) *ircNetwork {
 			n.refreshAdminsFor(sender)
 		}
 
-		n.recordSeen(sender, target, "join", "")
+		n.recordSeen(e, target, "join", "")
 		n.lurkJoined(e)
 		if len(n.netCfg().Access) > 0 {
 			src := e.Source
@@ -750,7 +750,7 @@ func (b *Bot) buildNetwork(netCfg config.IRCNetworkConfig) *ircNetwork {
 			n.refreshAdminsFor(sender)
 		}
 
-		n.recordSeen(sender, target, "part", message)
+		n.recordSeen(e, target, "part", message)
 		n.lurkLeft(target, sender, lurkquest.Part)
 	})
 
@@ -840,7 +840,7 @@ func (b *Bot) buildNetwork(netCfg config.IRCNetworkConfig) *ircNetwork {
 	})
 	n.conn.AddCallback("ACCOUNT", func(e ircmsg.Message) {
 		if len(e.Params) >= 1 {
-			n.lurkKnown("", lurkWho(e, e.Params[0]))
+			n.lurkKnown("", whoSent(e))
 		}
 	})
 	n.conn.AddCallback("CHGHOST", func(e ircmsg.Message) {
@@ -891,7 +891,7 @@ func (b *Bot) buildNetwork(netCfg config.IRCNetworkConfig) *ircNetwork {
 			}
 		}
 
-		n.recordSeen(sender, "", "quit", message)
+		n.recordSeen(e, "", "quit", message)
 	})
 
 	n.conn.AddCallback("NICK", func(e ircmsg.Message) {
@@ -900,7 +900,11 @@ func (b *Bot) buildNetwork(netCfg config.IRCNetworkConfig) *ircNetwork {
 		}
 		sender := e.Nick()
 		newNick := e.Params[0]
-		for _, channel := range n.renameMember(sender, newNick) {
+		channels := n.renameMember(sender, newNick)
+		if len(channels) > 0 && bookmarks.IRCCaseFoldNick(sender) != bookmarks.IRCCaseFoldNick(newNick) {
+			n.recordSeen(e, channels[0], "nick", newNick)
+		}
+		for _, channel := range channels {
 			logger.LogChannelEvent(n.name, channel, logger.EventNick, sender, newNick, "")
 			n.lurkRenamed(channel, sender, newNick)
 		}

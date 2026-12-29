@@ -52,25 +52,34 @@ func stem(nick string) string {
 	return strings.TrimFunc(ircfold.Nick(nick), func(r rune) bool { return !unicode.IsLetter(r) })
 }
 
+// alike guesses, without a login to go by, that two similar nicks are the same person. recent
+// allows the ident alone to settle it (a new IP).
+func alike(a, b Who, recent bool) bool {
+	host := b.Host != "" && strings.EqualFold(a.Host, b.Host)
+	user := b.User != "" && strings.TrimPrefix(a.User, "~") == strings.TrimPrefix(b.User, "~")
+	x, y := stem(a.Nick), stem(b.Nick)
+	if min(len(x), len(y)) < 3 {
+		return false
+	}
+	return x == y && (host || user && recent) || host && user && (strings.HasPrefix(x, y) || strings.HasPrefix(y, x))
+}
+
+// SamePerson tells whether two nicks look like one person: the login decides when both have one.
+func SamePerson(a, b Who, recent bool) bool {
+	if a.Account != "" && b.Account != "" {
+		return same(a.Account, b.Account)
+	}
+	return alike(a, b, recent)
+}
+
 // resembles recognizes somebody without an account who comes back under another nick.
 // ponytail: a guess. Behind one webchat "bob2" can wake up as "bob"; the real bob takes the hero
 // back by nick, and bob2 starts one of its own by repeating !lurk join.
 func (p *Player) resembles(w Who) bool {
 	recent := time.Since(time.Unix(p.Seen, 0)) < aliasFor
-	if recent && same(p.Last, w.Nick) {
-		return true
-	}
-	host := w.Host != "" && strings.EqualFold(p.Host, w.Host)
-	user := w.User != "" && strings.TrimPrefix(p.User, "~") == strings.TrimPrefix(w.User, "~")
-	b := stem(w.Nick)
-	for _, nick := range []string{p.Nick, p.Last} {
-		a := stem(nick)
-		alike := strings.HasPrefix(a, b) || strings.HasPrefix(b, a)
-		if min(len(a), len(b)) >= 3 && (a == b && (host || user && recent) || alike && host && user) {
-			return true
-		}
-	}
-	return false
+	return recent && same(p.Last, w.Nick) ||
+		alike(Who{Nick: p.Nick, User: p.User, Host: p.Host}, w, recent) ||
+		alike(Who{Nick: p.Last, User: p.User, Host: p.Host}, w, recent)
 }
 
 // settle notes who somebody in the channel is and gives them the hero they have the best claim to.

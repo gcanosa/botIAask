@@ -418,19 +418,23 @@ func (r *lurkRun) addVoice(nick string) {
 	r.poke()
 }
 
-// lurkWho is the sender of a message. Only an extended JOIN and ACCOUNT carry the login; "*" is none.
-func lurkWho(e ircmsg.Message, account string) lurkquest.Who {
+// whoSent is the sender of a message. The login comes with every line (account-tag), or with a JOIN
+// (extended-join) or ACCOUNT; "*" is none.
+func whoSent(e ircmsg.Message) lurkquest.Who {
 	nuh, _ := e.NUH()
+	_, account := e.GetTag("account")
+	switch {
+	case e.Command == "JOIN" && len(e.Params) >= 3:
+		account = e.Params[1]
+	case e.Command == "ACCOUNT" && len(e.Params) >= 1:
+		account = e.Params[0]
+	}
 	return lurkquest.Who{Nick: nuh.Name, User: nuh.User, Host: nuh.Host, Account: strings.TrimPrefix(account, "*")}
 }
 
 func (b *ircNetwork) lurkJoined(e ircmsg.Message) {
 	run := b.lurk(e.Params[0])
-	account := ""
-	if len(e.Params) >= 3 { // extended-join
-		account = e.Params[1]
-	}
-	who := lurkWho(e, account)
+	who := whoSent(e)
 	if run == nil || b.isSelf(who.Nick) { // our own join is handled when the member list is in (366)
 		return
 	}

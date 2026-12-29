@@ -48,7 +48,8 @@ type Tell struct {
 	CreatedAt time.Time `json:"created_at"`
 }
 
-// Seen records the last observed activity for a nick on a given network.
+// Seen records the last observed activity for a nick on a given network. For Action "nick",
+// Message is the new nick. Account, User and Host only serve to recognize the person: never show them.
 type Seen struct {
 	Network  string    `json:"network"`
 	Nick     string    `json:"nick"`
@@ -56,6 +57,9 @@ type Seen struct {
 	Action   string    `json:"action"`
 	Message  string    `json:"message"`
 	LastSeen time.Time `json:"last_seen"`
+	Account  string    `json:"-"` // services login, "" = none or unknown
+	User     string    `json:"-"`
+	Host     string    `json:"-"`
 }
 
 func NewDatabase(dbPath string) (*Database, error) {
@@ -176,6 +180,16 @@ func NewDatabase(dbPath string) (*Database, error) {
 	if err := migrateSeenNetworkKey(sqldb); err != nil {
 		sqldb.Close()
 		return nil, fmt.Errorf("failed to migrate seen table: %w", err)
+	}
+	for _, q := range []string{
+		`ALTER TABLE seen ADD COLUMN account TEXT NOT NULL DEFAULT ''`,
+		`ALTER TABLE seen ADD COLUMN user TEXT NOT NULL DEFAULT ''`,
+		`ALTER TABLE seen ADD COLUMN host TEXT NOT NULL DEFAULT ''`,
+	} {
+		if _, err := sqldb.Exec(q); err != nil && !strings.Contains(err.Error(), "duplicate column") {
+			sqldb.Close()
+			return nil, fmt.Errorf("failed to extend seen table: %w", err)
+		}
 	}
 	// Older versions stored the text of private messages; !seen must never be able to repeat it.
 	_, _ = sqldb.Exec(`UPDATE seen SET message = '' WHERE COALESCE(channel, '') = '' AND COALESCE(message, '') != ''`)
@@ -728,38 +742,70 @@ func (d *Database) TakeTells(network, nick string) ([]Tell, error) {
 	return tells, nil
 }
 
-// RecordSeen upserts the last-seen record for nick on network (action e.g. "message", "join", "part", "quit").
-func (d *Database) RecordSeen(network, nick, channel, action, message string) error {
-	nick = strings.TrimSpace(nick)
-	if nick == "" {
+// RecordSeen upserts the last-seen record for s.Nick on s.Network, as of now unless s.LastSeen is
+// set (action e.g. "message", "join", "part", "quit", "nick"). A login stays known while the host
+// is the same, since not every line carries it.
+func (d *Database) RecordSeen(s Seen) error {
+	s.Nick = strings.TrimSpace(s.Nick)
+	if s.Nick == "" {
 		return nil
 	}
+	if s.LastSeen.IsZero() {
+		s.LastSeen = time.Now()
+	}
 	_, err := d.db.Exec(`
-		INSERT INTO seen (network, nick_fold, nick, channel, action, message, last_seen)
-		VALUES (?, ?, ?, ?, ?, ?, ?)
+		INSERT INTO seen (network, nick_fold, nick, channel, action, message, last_seen, account, user, host)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 		ON CONFLICT(network, nick_fold) DO UPDATE SET
 			nick = excluded.nick, channel = excluded.channel,
-			action = excluded.action, message = excluded.message, last_seen = excluded.last_seen`,
-		network, IRCCaseFoldNick(nick), nick, channel, action, message, time.Now())
+			action = excluded.action, message = excluded.message, last_seen = excluded.last_seen,
+			account = CASE WHEN excluded.account = '' AND excluded.host = seen.host THEN seen.account ELSE excluded.account END,
+			user = excluded.user, host = excluded.host`,
+		s.Network, IRCCaseFoldNick(s.Nick), s.Nick, s.Channel, s.Action, s.Message, s.LastSeen, s.Account, s.User, s.Host)
 	return err
+}
+
+const seenColumns = `network, nick, channel, action, message, last_seen, account, user, host`
+
+func scanSeen(row interface{ Scan(...any) error }) (s Seen, err error) {
+	var channel, action, message sql.NullString
+	err = row.Scan(&s.Network, &s.Nick, &channel, &action, &message, &s.LastSeen, &s.Account, &s.User, &s.Host)
+	s.Channel, s.Action, s.Message = channel.String, action.String, message.String
+	return s, err
 }
 
 // GetSeen returns the last-seen record for nick on network, if any.
 func (d *Database) GetSeen(network, nick string) (Seen, bool, error) {
-	var s Seen
-	var channel, action, message sql.NullString
-	err := d.db.QueryRow(
-		`SELECT network, nick, channel, action, message, last_seen FROM seen WHERE network = ? AND nick_fold = ?`,
-		network, IRCCaseFoldNick(strings.TrimSpace(nick)),
-	).Scan(&s.Network, &s.Nick, &channel, &action, &message, &s.LastSeen)
+	s, err := scanSeen(d.db.QueryRow(`SELECT `+seenColumns+` FROM seen WHERE network = ? AND nick_fold = ?`,
+		network, IRCCaseFoldNick(strings.TrimSpace(nick))))
 	if err == sql.ErrNoRows {
-		return s, false, nil
+		return Seen{}, false, nil
 	}
+	return s, err == nil, err
+}
+
+// SeenLike returns the other nicks on s.Network that share the login, host or ident of s. That
+// alone doesn't make them the same person.
+func (d *Database) SeenLike(s Seen) ([]Seen, error) {
+	user := strings.TrimPrefix(s.User, "~")
+	rows, err := d.db.Query(`SELECT `+seenColumns+` FROM seen WHERE network = ? AND nick_fold <> ? AND (
+		(account <> '' AND account = ? COLLATE NOCASE) OR
+		(host <> '' AND host = ? COLLATE NOCASE) OR
+		(user <> '' AND LTRIM(user, '~') = ?))`,
+		s.Network, IRCCaseFoldNick(s.Nick), s.Account, s.Host, user)
 	if err != nil {
-		return s, false, err
+		return nil, err
 	}
-	s.Channel, s.Action, s.Message = channel.String, action.String, message.String
-	return s, true, nil
+	defer rows.Close()
+	var out []Seen
+	for rows.Next() {
+		o, err := scanSeen(rows)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, o)
+	}
+	return out, rows.Err()
 }
 
 // BackfillLegacyNetwork attributes rows left with network = ” (bookmarks/seen/reminders/

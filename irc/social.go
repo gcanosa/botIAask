@@ -9,6 +9,9 @@ import (
 
 	"botIAask/bookmarks"
 	"botIAask/internal/guard"
+	"botIAask/lurkquest"
+
+	"github.com/ergochat/irc-go/ircmsg"
 )
 
 // --- pending !tell cache (avoids a DB hit on every channel line) ---
@@ -56,18 +59,25 @@ func (b *Bot) loadPendingTells() {
 }
 
 // isUserOnline reports whether nick is currently in any channel on this network.
-func (b *ircNetwork) isUserOnline(nick string) bool {
+func (b *ircNetwork) isUserOnline(nick string) bool { return b.presence(nick, "") != "" }
+
+// presence is "here" when nick is in channel, "online" when in another one the bot is in, else "".
+func (b *ircNetwork) presence(nick, channel string) (where string) {
 	fold := bookmarks.IRCCaseFoldNick(nick)
 	b.membersMu.RLock()
 	defer b.membersMu.RUnlock()
-	for _, members := range b.channelMembers {
+	for name, members := range b.channelMembers {
 		for m := range members {
-			if bookmarks.IRCCaseFoldNick(m) == fold {
-				return true
+			if bookmarks.IRCCaseFoldNick(m) != fold {
+				continue
 			}
+			if strings.EqualFold(name, channel) {
+				return "here"
+			}
+			where = "online"
 		}
 	}
-	return false
+	return where
 }
 
 // seenTargets returns the channel to record (empty for a PM) and the target to
@@ -105,16 +115,18 @@ func seenDetail(s bookmarks.Seen, askedIn string) string {
 
 // --- last-seen tracking ---
 
-// recordSeen updates the last-seen record for nick; never blocks command flow on error.
+// recordSeen updates the last-seen record for the sender of e; never blocks command flow on error.
 // ponytail: one UPSERT per channel line; fine at IRC volume. Batch only if write load ever shows up.
-func (b *ircNetwork) recordSeen(nick, channel, action, message string) {
-	if b.bookmarksDB == nil || nick == "" {
+func (b *ircNetwork) recordSeen(e ircmsg.Message, channel, action, message string) {
+	who := whoSent(e)
+	if b.bookmarksDB == nil || who.Nick == "" {
 		return
 	}
-	if bookmarks.IRCCaseFoldNick(nick) == bookmarks.IRCCaseFoldNick(b.netCfg().Nickname) {
+	if bookmarks.IRCCaseFoldNick(who.Nick) == bookmarks.IRCCaseFoldNick(b.netCfg().Nickname) {
 		return // don't track the bot itself
 	}
-	if err := b.bookmarksDB.RecordSeen(b.name, nick, channel, action, seenStoredText(channel, message)); err != nil && b.getCfg().Bot.Debug {
+	if err := b.bookmarksDB.RecordSeen(bookmarks.Seen{Network: b.name, Nick: who.Nick, Channel: channel, Action: action,
+		Message: seenStoredText(channel, message), Account: who.Account, User: who.User, Host: who.Host}); err != nil && b.getCfg().Bot.Debug {
 		log.Printf("[DEBUG] recordSeen: %v", err)
 	}
 }
@@ -212,16 +224,100 @@ func (b *ircNetwork) handleSeenCommand(target, sender, message string) {
 		b.sendPrivmsg(target, fmt.Sprintf("@%s: Error: %v", sender, err))
 		return
 	}
-	if !ok {
-		b.sendPrivmsg(target, fmt.Sprintf("@%s: I haven't seen %s.", sender, nick))
-		return
+	online := b.presence(nick, target)
+	text := ""
+	switch {
+	case !ok && online == "":
+		text = "I haven't seen " + nick
+	case !ok:
+		text = fmt.Sprintf("%s is %s now", nick, online)
+	case online != "" && s.Action == "nick": // was somebody else for a while
+		text = fmt.Sprintf("%s is %s now", s.Nick, online)
+	case online != "":
+		text = fmt.Sprintf("%s is %s now, last active %s", s.Nick, online, seenWhen(s, target))
+	default:
+		text = b.seenAway(s, target)
 	}
+	b.sendPrivmsg(target, b.sanitize(fmt.Sprintf("@%s: %s.", sender, text)))
+}
+
+// seenWhen is "5h ago in #chan, saying: ...".
+func seenWhen(s bookmarks.Seen, askedIn string) string {
 	where := ""
 	if ircChannelTarget(s.Channel) {
 		where = " in " + s.Channel
 	}
-	b.sendPrivmsg(target, b.sanitize(fmt.Sprintf("@%s: %s was last seen %s ago%s%s.",
-		sender, s.Nick, humanizeSince(s.LastSeen), where, seenDetail(s, target))))
+	return humanizeSince(s.LastSeen) + " ago" + where + seenDetail(s, askedIn)
+}
+
+// seenAway answers for a nick nobody is using now: what it did last, following nick changes, and
+// who looks like the same person since. That last part is a guess, and says so; why it matches (the
+// login or host) stays private.
+func (b *ircNetwork) seenAway(s bookmarks.Seen, askedIn string) string {
+	asked, renamed := s, ""
+	for range 5 {
+		if s.Action != "nick" || bookmarks.IRCCaseFoldNick(s.Message) == bookmarks.IRCCaseFoldNick(asked.Nick) {
+			break
+		}
+		renamed = fmt.Sprintf("%s changed nick to %s %s ago", asked.Nick, s.Message, humanizeSince(s.LastSeen))
+		if online := b.presence(s.Message, askedIn); online != "" {
+			return renamed + ", and is " + online + " now"
+		}
+		next, ok, err := b.bookmarksDB.GetSeen(b.name, s.Message)
+		if err != nil || !ok || next.LastSeen.Before(s.LastSeen) {
+			break
+		}
+		s = next
+	}
+	text := fmt.Sprintf("%s was last seen %s", s.Nick, seenWhen(s, askedIn))
+	switch {
+	case s.Action == "nick":
+		text = renamed
+	case renamed != "":
+		text = renamed + "; " + text
+	}
+	if other := b.seenAlias(s, asked.Nick, askedIn); other != "" {
+		text += ". " + other + ", looks like the same person"
+	}
+	return text
+}
+
+// seenAlias finds who s may be now: somebody with the same login, or with a similar nick from the
+// same host, who is online (they often join before the old connection times out) or was seen later.
+// Online ones go first, then the latest.
+func (b *ircNetwork) seenAlias(s bookmarks.Seen, asked, askedIn string) string {
+	others, err := b.bookmarksDB.SeenLike(s)
+	if err != nil {
+		log.Printf("irc[%s]: seen: %v", b.name, err)
+		return ""
+	}
+	who := func(s bookmarks.Seen) lurkquest.Who {
+		return lurkquest.Who{Nick: s.Nick, User: s.User, Host: s.Host, Account: s.Account}
+	}
+	found, latest, isOnline := "", time.Time{}, false
+	for _, o := range others {
+		nick := o.Nick
+		if o.Action == "nick" {
+			nick = o.Message
+		}
+		if bookmarks.IRCCaseFoldNick(nick) == bookmarks.IRCCaseFoldNick(asked) {
+			continue
+		}
+		online, gap := b.presence(nick, askedIn), o.LastSeen.Sub(s.LastSeen)
+		if online == "" && gap <= 0 || !lurkquest.SamePerson(who(s), who(o), gap.Abs() < 24*time.Hour) {
+			continue
+		}
+		if found != "" && (isOnline && online == "" || isOnline == (online != "") && !o.LastSeen.After(latest)) {
+			continue
+		}
+		latest, isOnline = o.LastSeen, online != ""
+		if isOnline {
+			found = nick + ", " + online + " now"
+		} else {
+			found = nick + ", seen " + humanizeSince(o.LastSeen) + " ago"
+		}
+	}
+	return found
 }
 
 // --- timed-reminder scheduler ---
