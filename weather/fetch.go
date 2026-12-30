@@ -78,6 +78,19 @@ type Current struct {
 	WindKmh   float64 `json:"wind_kmh"`
 	Humidity  int     `json:"humidity"`
 	IsDay     int     `json:"is_day"`
+
+	WindDeg     float64  `json:"wind_deg"` // where it blows from, 0 = north
+	GustKmh     float64  `json:"gust_kmh"`
+	PrecipMM    float64  `json:"precip_mm"`
+	PressureHPa float64  `json:"pressure_hpa"`           // 0 = unknown
+	VisibilityM *float64 `json:"visibility_m,omitempty"` // nil = unknown
+}
+
+// Hour is one step of the hourly forecast.
+type Hour struct {
+	TempC float64
+	Icon  string
+	PoP   int
 }
 
 // Day is one calendar row in the daily forecast.
@@ -90,6 +103,12 @@ type Day struct {
 	MaxC    float64 `json:"max_c"`
 	MinC    float64 `json:"min_c"`
 	PoP     int     `json:"pop"`
+	WindKmh float64 `json:"wind_kmh"`
+	WindDeg float64 `json:"wind_deg"`
+	// Local "2006-01-02T15:04". Polar night: both are the day's midnight; midnight sun: sunset is
+	// the next midnight.
+	Sunrise string `json:"sunrise,omitempty"`
+	Sunset  string `json:"sunset,omitempty"`
 }
 
 // Snapshot is the API payload for the web panel.
@@ -101,6 +120,7 @@ type Snapshot struct {
 	FetchedAt   string   `json:"fetched_at,omitempty"`
 	Current     *Current `json:"current,omitempty"`
 	Daily       []Day    `json:"daily,omitempty"`
+	Hours       []Hour   `json:"-"` // IRC only; Hours[n] is n hours from now
 	Attribution string   `json:"attribution"`
 }
 
@@ -223,6 +243,7 @@ type fcResp struct {
 	CurrentUnits map[string]string `json:"current_units"`
 	Daily        fcDaily           `json:"daily"`
 	DailyUnits   map[string]string `json:"daily_units"`
+	Hourly       fcHourly          `json:"hourly"`
 }
 
 type fcCurrent struct {
@@ -232,6 +253,18 @@ type fcCurrent struct {
 	WeatherCode         *int     `json:"weather_code"`
 	WindSpeed10m        *float64 `json:"wind_speed_10m"`
 	IsDay               *int     `json:"is_day"`
+	WindDirection10m    float64  `json:"wind_direction_10m"`
+	WindGusts10m        float64  `json:"wind_gusts_10m"`
+	Precipitation       float64  `json:"precipitation"`
+	PressureMSL         float64  `json:"pressure_msl"`
+	Visibility          *float64 `json:"visibility"`
+}
+
+type fcHourly struct {
+	Temperature2m     []float64 `json:"temperature_2m"`
+	WeatherCode       []int     `json:"weather_code"`
+	IsDay             []int     `json:"is_day"`
+	PrecipitationProb []int     `json:"precipitation_probability"`
 }
 
 type fcDaily struct {
@@ -240,6 +273,26 @@ type fcDaily struct {
 	Temperature2mMax     []float64 `json:"temperature_2m_max"`
 	Temperature2mMin     []float64 `json:"temperature_2m_min"`
 	PrecipitationProbMax []int     `json:"precipitation_probability_max"`
+	WindSpeed10mMax      []float64 `json:"wind_speed_10m_max"`
+	WindDirection10m     []float64 `json:"wind_direction_10m_dominant"`
+	Sunrise              []string  `json:"sunrise"`
+	Sunset               []string  `json:"sunset"`
+}
+
+// at is s[i], or the zero value when Open-Meteo sent fewer entries.
+func at[T any](s []T, i int) (v T) {
+	if i < len(s) {
+		v = s[i]
+	}
+	return v
+}
+
+// iconAt is IconKind with the moon for a clear night.
+func iconAt(code, isDay int) string {
+	if k := IconKind(code); k != "clear" || isDay != 0 {
+		return k
+	}
+	return "night_clear"
 }
 
 func forecast(ctx context.Context, client *http.Client, loc *LocationLabel) (*Snapshot, error) {
@@ -251,10 +304,14 @@ func forecast(ctx context.Context, client *http.Client, loc *LocationLabel) (*Sn
 	v.Set("forecast_days", "5")
 	v.Set("current", strings.Join([]string{
 		"temperature_2m", "apparent_temperature", "relative_humidity_2m", "weather_code", "wind_speed_10m", "is_day",
+		"wind_direction_10m", "wind_gusts_10m", "precipitation", "pressure_msl", "visibility",
 	}, ","))
 	v.Set("daily", strings.Join([]string{
 		"weather_code", "temperature_2m_max", "temperature_2m_min", "precipitation_probability_max",
+		"wind_speed_10m_max", "wind_direction_10m_dominant", "sunrise", "sunset",
 	}, ","))
+	v.Set("forecast_hours", "17") // now … +16h
+	v.Set("hourly", "temperature_2m,weather_code,is_day,precipitation_probability")
 	u := "https://api.open-meteo.com/v1/forecast?" + v.Encode()
 	var raw fcResp
 	if err := getJSON(ctx, client, "forecast", u, &raw); err != nil {
@@ -290,14 +347,20 @@ func forecast(ctx context.Context, client *http.Client, loc *LocationLabel) (*Sn
 		cur.IsDay = *raw.Current.IsDay
 	}
 	cur.Summary = WMOCodeSummary(cur.Code)
-	cur.Icon = IconKind(cur.Code)
-	if cur.IsDay == 0 {
-		// night: prefer moon-style icon for clear
-		if cur.Code == 0 {
-			cur.Icon = "night_clear"
-		} else if cur.Icon == "clear" {
-			cur.Icon = "night_clear"
-		}
+	cur.Icon = iconAt(cur.Code, cur.IsDay)
+	cur.WindDeg = raw.Current.WindDirection10m
+	cur.GustKmh = raw.Current.WindGusts10m
+	cur.PrecipMM = raw.Current.Precipitation
+	cur.PressureHPa = raw.Current.PressureMSL
+	cur.VisibilityM = raw.Current.Visibility
+
+	hours := make([]Hour, 0, len(raw.Hourly.Temperature2m))
+	for i, t := range raw.Hourly.Temperature2m {
+		hours = append(hours, Hour{
+			TempC: t,
+			Icon:  iconAt(at(raw.Hourly.WeatherCode, i), at(raw.Hourly.IsDay, i)),
+			PoP:   at(raw.Hourly.PrecipitationProb, i),
+		})
 	}
 
 	days := make([]Day, 0, len(raw.Daily.Time))
@@ -311,10 +374,6 @@ func forecast(ctx context.Context, client *http.Client, loc *LocationLabel) (*Sn
 			t = time.Now()
 		}
 		code := raw.Daily.WeatherCode[i]
-		poP := 0
-		if i < len(raw.Daily.PrecipitationProbMax) {
-			poP = raw.Daily.PrecipitationProbMax[i]
-		}
 		days = append(days, Day{
 			Date:    dateStr,
 			Weekday: t.Format("Mon"),
@@ -323,7 +382,11 @@ func forecast(ctx context.Context, client *http.Client, loc *LocationLabel) (*Sn
 			Icon:    IconKind(code),
 			MaxC:    raw.Daily.Temperature2mMax[i],
 			MinC:    raw.Daily.Temperature2mMin[i],
-			PoP:     poP,
+			PoP:     at(raw.Daily.PrecipitationProbMax, i),
+			WindKmh: at(raw.Daily.WindSpeed10mMax, i),
+			WindDeg: at(raw.Daily.WindDirection10m, i),
+			Sunrise: at(raw.Daily.Sunrise, i),
+			Sunset:  at(raw.Daily.Sunset, i),
 		})
 	}
 
@@ -334,6 +397,7 @@ func forecast(ctx context.Context, client *http.Client, loc *LocationLabel) (*Sn
 		FetchedAt:   time.Now().UTC().Format(time.RFC3339),
 		Current:     &cur,
 		Daily:       days,
+		Hours:       hours,
 		Attribution: "open-meteo.com",
 	}
 	return out, nil

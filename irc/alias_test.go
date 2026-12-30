@@ -5,7 +5,8 @@ import "testing"
 func TestAliases(t *testing.T) {
 	n, out := newEventNetwork(t)
 	for in, want := range map[string]string{
-		"!w": "!weather", "!w -f Boston": "!weather -f Boston", "!bm FIND a  b": "!bookmark FIND a  b",
+		"!w": "!weather", "!w -f Boston": "!weather -f Boston", "!f": "!forecast", "!flight x": "!flight x",
+		"!t 100C": "!temp 100C", "!time": "!time", "!tell bob hi": "!tell bob hi", "!bm FIND a  b": "!bookmark FIND a  b",
 		"!wiki x": "!wiki x", "!ipcheck x": "!ipcheck x", "w": "w", "!": "!", "": "",
 	} {
 		if got := n.expandAlias(in); got != want {
@@ -19,7 +20,7 @@ func TestAliases(t *testing.T) {
 	}
 	n.getCfg().Bot.CommandName = name // before any command runs: they read it
 	for msg, want := range map[string]string{
-		"!w": "weather [-f|-c] <place>", "!rem": "database not initialized", "!conv": "!convert", "!ip": "!ipcheck <ip>",
+		"!w": "weather [-f|-c] <place>", "!f": "forecast [-f|-c] <place>", "!t 100C": "212", "!rem": "database not initialized", "!conv": "!convert", "!ip": "!ipcheck <ip>",
 		"!host": "!hostcheck <host>", "!qrz": "!callsign <call>", "!latestversion": "!latest <name",
 		"!help bm": "ADD <URL>", "!wiki": "!wiki",
 	} {

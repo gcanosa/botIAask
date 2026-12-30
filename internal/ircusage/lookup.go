@@ -19,7 +19,7 @@ var about = map[string]string{
 	"lurk":    "LurkQuest is an idle RPG: stay in the game channel and say nothing, and your hero levels up, finds gear, duels and goes on quests. Talking, leaving and changing nick cost time. Each channel has its own heroes.",
 	"game":    "Runs LurkQuest, an idle RPG, per channel, each with its own settings and progress. By default the bot owns the channel (needs ops): topic, +mnt, voices for players, game commands only. The dashboard LurkQuest panel edits the same list.",
 	"temp":    "Converts between Celsius and Fahrenheit: end the number with C or F.",
-	"weather": "Current conditions and forecast from Open-Meteo, in °C by default. -set saves your city and unit for your nick; anyone using your nick can see them, so save nothing more precise than you would share.",
+	"weather": "The weather now and 4, 8 and 16 hours ahead, from Open-Meteo, in °C by default; !forecast has the days ahead. -set saves your city and unit for your nick, for both commands; anyone using your nick can see them, so save nothing more precise than you would share.",
 	"ticket":  "Approve or cancel pending upload tickets (files/pastes waiting for staff approval).",
 }
 
@@ -28,11 +28,13 @@ var about = map[string]string{
 var Aliases = map[string]string{
 	"bm":            "bookmark",
 	"conv":          "convert",
+	"f":             "forecast",
 	"host":          "hostcheck",
 	"ip":            "ipcheck",
 	"latestversion": "latest",
 	"qrz":           "callsign",
 	"rem":           "reminder",
+	"t":             "temp",
 	"w":             "weather",
 }
 

@@ -999,12 +999,12 @@ func (b *ircNetwork) handleCommand(target, message, sender, source string) {
 		return
 	}
 
-	// Handle !weather [-f] <place> (Open-Meteo; comma in place is OK; -f = °F)
-	if word, args, _ := strings.Cut(message, " "); word == b.pfx()+"weather" {
+	// Handle !weather / !forecast [-f] <place> (Open-Meteo; comma in place is OK; -f = °F)
+	if word, args, _ := strings.Cut(message, " "); word == b.pfx()+"weather" || word == b.pfx()+"forecast" {
 		if b.rateLimited(target, sender) {
 			return
 		}
-		b.handleWeatherArgs(target, sender, args)
+		b.handleWeatherArgs(target, sender, args, word == b.pfx()+"forecast")
 		return
 	}
 

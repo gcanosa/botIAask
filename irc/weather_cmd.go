@@ -53,14 +53,9 @@ func unitSuffix(fahr bool) string {
 	return "°C"
 }
 
-// ircFormatMaxTemp wraps a max value (given in °C) with red-on-black; includes degree sign inside the color block.
-func ircFormatMaxTemp(v float64, fahr bool) string {
-	return ircMaxTemp + fmt.Sprintf("%.0f°", toUnit(v, fahr)) + ircEnd
-}
-
-// ircFormatMinTemp wraps a min value (given in °C) with blue-on-black.
-func ircFormatMinTemp(v float64, fahr bool) string {
-	return ircMinTemp + fmt.Sprintf("%.0f°", toUnit(v, fahr)) + ircEnd
+// degrees is a value given in °C as "19°", in the display unit.
+func degrees(c float64, fahr bool) string {
+	return fmt.Sprintf("%d°", int(math.Round(toUnit(c, fahr)))) // int: no "-0°"
 }
 
 // dewPointC is the Magnus formula (Alduchov–Eskridge constants), accurate to ~0.4°C
@@ -76,67 +71,113 @@ func barCells(pct, width int) int {
 	return (pct*width + 50) / 100
 }
 
-// humidityBar returns a visual progress bar colored by dewpoint (comfort level).
-func humidityBar(humidity int, tempC float64, fahr bool) string {
+// colorBar is a 10-cell progress bar, "[▓▓▓░░░░░░░]", with the filled part in color.
+func colorBar(pct int, color string) string {
 	const width = 10
-	dew := dewPointC(tempC, humidity)
-
-	var color string
-	switch {
-	case dew < 10:
-		color = ircGreen
-	case dew < 16:
-		color = ircYellow
-	case dew < 21:
-		color = ircOrange
-	default:
-		color = ircRed
-	}
-
-	filled := barCells(humidity, width)
-	bar := "[" + color + strings.Repeat("▓", filled) + ircEnd +
-		ircGray + strings.Repeat("░", width-filled) + ircEnd + "]"
-
-	return fmt.Sprintf("%s %d%% dew %.0f%s", bar, humidity, toUnit(dew, fahr), unitSuffix(fahr))
+	filled := barCells(pct, width)
+	return "[" + color + strings.Repeat("▓", filled) + ircGray + strings.Repeat("░", width-filled) + ircEnd + "]"
 }
 
-// tempBar returns a visual progress bar showing current temp within today's min/max range,
-// colored by absolute temperature (heat scale).
-func tempBar(tempC, minC, maxC float64, fahr bool) string {
-	const width = 10
-	span := maxC - minC
-	var pct int
-	if span > 0 {
-		pct = int(math.Round((tempC - minC) / span * 100))
+// dewColor grades comfort by dew point.
+func dewColor(dew float64) string {
+	switch {
+	case dew < 10:
+		return ircGreen
+	case dew < 16:
+		return ircYellow
+	case dew < 21:
+		return ircOrange
 	}
-	if pct < 0 {
-		pct = 0
-	}
-	if pct > 100 {
-		pct = 100
-	}
+	return ircRed
+}
 
-	var color string
+// heatColor grades an absolute temperature.
+func heatColor(tempC float64) string {
 	switch {
 	case tempC < 0:
-		color = ircLightBlue
+		return ircLightBlue
 	case tempC < 10:
-		color = ircLightCyan
+		return ircLightCyan
 	case tempC < 20:
-		color = ircLightGreen
+		return ircLightGreen
 	case tempC < 28:
-		color = ircYellow
+		return ircYellow
 	case tempC < 35:
-		color = ircOrange
-	default:
-		color = ircRed
+		return ircOrange
 	}
+	return ircRed
+}
 
-	filled := barCells(pct, width)
-	bar := "[" + color + strings.Repeat("▓", filled) + ircEnd +
-		ircGray + strings.Repeat("░", width-filled) + ircEnd + "]"
+// tempBar shows the current temperature within today's min/max range, colored by heat.
+func tempBar(tempC, minC, maxC float64, fahr bool) string {
+	pct := 0
+	if span := maxC - minC; span > 0 {
+		pct = min(max(int(math.Round((tempC-minC)/span*100)), 0), 100)
+	}
+	return fmt.Sprintf("%s %s (↓%s ↑%s)", colorBar(pct, heatColor(tempC)), boldTemp(tempC, fahr), degrees(minC, fahr), degrees(maxC, fahr))
+}
 
-	return fmt.Sprintf("%s %.0f%s (↓%.0f° ↑%.0f°)", bar, toUnit(tempC, fahr), unitSuffix(fahr), toUnit(minC, fahr), toUnit(maxC, fahr))
+// boldTemp is the current temperature with its unit, "19°C".
+func boldTemp(tempC float64, fahr bool) string {
+	return ircBoldLabel(strings.TrimSuffix(degrees(tempC, fahr), "°") + unitSuffix(fahr))
+}
+
+// chance is "rain 33%", or "snow 33%" when it is freezing, colored by likelihood.
+func chance(pop int, icon string, tempC float64) string {
+	color := ircGray
+	switch {
+	case pop >= 60:
+		color = ircLightBlue
+	case pop >= likelyPoP:
+		color = ircLightCyan
+	}
+	return fmt.Sprintf("%s %s%d%%%s", wetWord(icon, tempC), color, pop, ircEnd)
+}
+
+// likelyPoP is the precipitation chance (%) from which an hour mentions it.
+const likelyPoP = 20
+
+func wetWord(icon string, tempC float64) string {
+	if icon == "snow" || tempC <= 0 {
+		return "snow"
+	}
+	return "rain"
+}
+
+// windFrom turns the direction the wind comes from into an arrow pointing where it blows to and
+// the name of the direction: 315 is "↘", "NW".
+func windFrom(deg float64) (arrow, name string) {
+	i := (int(math.Round(deg/45))%8 + 8) % 8
+	return [...]string{"↓", "↙", "←", "↖", "↑", "↗", "→", "↘"}[i],
+		[...]string{"N", "NE", "E", "SE", "S", "SW", "W", "NW"}[i]
+}
+
+// windSpeed is the number alone, colored from strong (50 km/h) up.
+func windSpeed(kmh float64) string {
+	v := fmt.Sprintf("%.0f", kmh)
+	switch {
+	case kmh >= 75:
+		return ircRed + v + ircEnd
+	case kmh >= 50:
+		return ircOrange + v + ircEnd
+	}
+	return v
+}
+
+// sunTimes is "sun 08:17–17:30", or "" when unknown.
+func sunTimes(d weather.Day) string {
+	const day = len("2006-01-02T")
+	if len(d.Sunrise) != day+5 || len(d.Sunset) != day+5 {
+		return ""
+	}
+	switch up, down := d.Sunrise[day:], d.Sunset[day:]; {
+	case d.Sunrise == d.Sunset:
+		return "polar night"
+	case up == down:
+		return "midnight sun"
+	default:
+		return ircBoldLabel("sun") + " " + up + "–" + down
+	}
 }
 
 // fetchWeather is FetchSnapshot with the command's deadline; snap is non-nil when err is nil.
@@ -157,21 +198,20 @@ func weatherError(snap *weather.Snapshot, err error) string {
 	return "unavailable"
 }
 
-// handleWeatherCommand fetches a forecast for query (e.g. "Barcelona, Spain") via Open-Meteo;
-// fahr shows temperatures in °F.
-func (b *ircNetwork) handleWeatherCommand(target, sender, query string, fahr bool) {
+// handleWeatherCommand looks up query (e.g. "Barcelona, Spain") on Open-Meteo and answers with the
+// weather now, or with the days ahead; fahr shows temperatures in °F.
+func (b *ircNetwork) handleWeatherCommand(target, sender, query string, fahr, forecast bool) {
 	snap, err := fetchWeather(query)
 	if err != nil || !snap.OK {
 		b.sendPrivmsg(target, b.sanitize(fmt.Sprintf("@%s: Weather: %s", sender, weatherError(snap, err))))
 		return
 	}
-	line1, line2 := formatWeatherIRCLines(snap, weatherTextBudget(b.netCfg().Nickname, target), fahr)
-	if line2 != "" {
-		b.sendPrivmsg(target, b.sanitize(line1))
-		b.sendPrivmsg(target, b.sanitize(line2))
-	} else {
-		b.sendPrivmsg(target, b.sanitize(line1))
+	budget := weatherTextBudget(b.netCfg().Nickname, target)
+	line := formatWeatherNow(snap, budget, fahr, b.pfx())
+	if forecast {
+		line = formatForecast(snap, budget, fahr)
 	}
+	b.sendPrivmsg(target, b.sanitize(line))
 }
 
 // weatherIcon is a condition symbol for an IconKind; BMP text-presentation glyphs where
@@ -206,73 +246,122 @@ func weatherTextBudget(nick, target string) int {
 	return min(n, ircTextBudget)
 }
 
-func formatWeatherIRCLines(s *weather.Snapshot, budget int, fahr bool) (line1, line2 string) {
+// formatWeatherNow renders "!weather" as one line: the conditions now and 4, 8 and 16 hours ahead.
+// Over budget it leaves out, in this order: the !f hint, gusts, dew point, visibility, pressure.
+func formatWeatherNow(s *weather.Snapshot, budget int, fahr bool, pfx string) string {
+	const tag = "\x0303,01[WEATHER]\x03 "
 	if s == nil || s.Current == nil {
-		return "\x0303,01[WEATHER]\x03 —", ""
+		return tag + "—"
 	}
 	c := s.Current
-	var tempStr string
-	if len(s.Daily) > 0 {
-		tempStr = tempBar(c.TempC, s.Daily[0].MinC, s.Daily[0].MaxC, fahr)
-	} else {
-		tempStr = fmt.Sprintf("%.0f%s", toUnit(c.TempC, fahr), unitSuffix(fahr))
-	}
-	summary := c.Summary
-	if ic := weatherIcon(c.Icon); ic != "" {
-		summary = ic + " " + summary
-	}
-	cur := fmt.Sprintf(
-		"\x0303,01[WEATHER]\x03 %s — %s %s · %s %.0f km/h",
-		s.Location, tempStr, summary, ircBoldLabel("wind"), c.WindKmh,
-	)
-	if math.Abs(c.ApparentC-c.TempC) >= 0.5 {
-		cur += fmt.Sprintf(" · %s %.0f%s", ircBoldLabel("feels"), toUnit(c.ApparentC, fahr), unitSuffix(fahr))
-	}
-	if c.Humidity > 0 && c.Humidity <= 100 {
-		cur += " · " + ircBoldLabel("humidity") + " " + humidityBar(c.Humidity, c.TempC, fahr)
-	}
-	if len(s.Daily) == 0 {
-		return cur, ""
-	}
-	// Prefer one line: 5-day forecast, then 3-day; only split if even 3 days won't fit.
-	for _, n := range []int{5, 3} {
-		if full := cur + " | " + dailyForecast(s.Daily, n, fahr); len(full) <= budget {
-			return full, ""
+	var line string
+	for drop := 0; drop <= 5; drop++ {
+		summary := c.Summary
+		if ic := weatherIcon(c.Icon); ic != "" {
+			summary = ic + " " + summary
+		}
+		temp, sun := boldTemp(c.TempC, fahr), ""
+		if len(s.Daily) > 0 {
+			temp = tempBar(c.TempC, s.Daily[0].MinC, s.Daily[0].MaxC, fahr)
+			sun = sunTimes(s.Daily[0])
+		}
+		parts := []string{summary + " " + temp}
+		if math.Abs(c.ApparentC-c.TempC) >= 0.5 {
+			parts = append(parts, ircBoldLabel("feels")+" "+degrees(c.ApparentC, fahr))
+		}
+		if c.PrecipMM >= 0.1 {
+			parts = append(parts, fmt.Sprintf("%s %s%.1f mm%s", ircBoldLabel(wetWord(c.Icon, c.TempC)), ircLightCyan, c.PrecipMM, ircEnd))
+		}
+		if c.Humidity > 0 && c.Humidity <= 100 {
+			dew := dewPointC(c.TempC, c.Humidity)
+			hum := fmt.Sprintf("%s %s %d%%", ircBoldLabel("humidity"), colorBar(c.Humidity, dewColor(dew)), c.Humidity)
+			if drop < 3 {
+				hum += " dew " + degrees(dew, fahr)
+			}
+			parts = append(parts, hum)
+		}
+		arrow, from := windFrom(c.WindDeg)
+		wind := fmt.Sprintf("%s %s %s %s km/h", ircBoldLabel("wind"), arrow, from, windSpeed(c.WindKmh))
+		if drop < 2 && c.GustKmh > 0 {
+			wind += ", gusts " + windSpeed(c.GustKmh)
+		}
+		parts = append(parts, wind)
+		if v := c.VisibilityM; v != nil && drop < 4 {
+			vis := fmt.Sprintf("%.0f km", *v/1000)
+			if *v < 5000 {
+				vis = fmt.Sprintf("%s%.1f km%s", ircOrange, *v/1000, ircEnd)
+			}
+			parts = append(parts, ircBoldLabel("vis")+" "+vis)
+		}
+		if c.PressureHPa > 0 && drop < 5 {
+			parts = append(parts, fmt.Sprintf("%.0f hPa", c.PressureHPa))
+		}
+		if sun != "" {
+			parts = append(parts, sun)
+		}
+		line = tag + s.Location + " — " + strings.Join(parts, " · ")
+
+		var later []string
+		for _, h := range []int{4, 8, 16} {
+			if h >= len(s.Hours) {
+				break
+			}
+			x := s.Hours[h]
+			step := fmt.Sprintf("%s %s%s%s%s", ircBoldLabel(fmt.Sprintf("+%dh", h)), weatherIcon(x.Icon), heatColor(x.TempC), degrees(x.TempC, fahr), ircEnd)
+			if x.PoP >= likelyPoP {
+				step += " " + chance(x.PoP, x.Icon, x.TempC)
+			}
+			later = append(later, step)
+		}
+		if len(later) > 0 {
+			line += " | " + strings.Join(later, " · ")
+		}
+		if drop < 1 {
+			line += " | 5d: " + pfx + "f"
+		}
+		if len(line) <= budget {
+			break
 		}
 	}
-	return cur, dailyForecast(s.Daily, 5, fahr)
+	return line
 }
 
-// dailyForecast renders up to n days as "Nd: Mon ☀24°/15° · …" (max red, min blue).
-func dailyForecast(days []weather.Day, n int, fahr bool) string {
-	days = days[:min(n, len(days))]
-	var sb strings.Builder
-	for i, d := range days {
-		if i > 0 {
-			sb.WriteString(" · ")
-		}
-		day := strings.TrimSpace(d.Weekday)
-		if day == "" {
-			day = d.Date
-		}
-		sb.WriteString(day)
-		sb.WriteString(" ")
-		sb.WriteString(weatherIcon(d.Icon))
-		sb.WriteString(ircFormatMaxTemp(d.MaxC, fahr))
-		sb.WriteString("/")
-		sb.WriteString(ircFormatMinTemp(d.MinC, fahr))
+// formatForecast renders "!forecast" as one line of up to 5 days, "Thu ☀24°/13° rain 0% wind ↘11"
+// (max red, min blue, strongest wind), with fewer days when they don't fit the budget.
+func formatForecast(s *weather.Snapshot, budget int, fahr bool) string {
+	line := "\x0303,01[FORECAST]\x03 "
+	if s == nil || len(s.Daily) == 0 {
+		return line + "—"
 	}
-	return ircBoldLabel(fmt.Sprintf("%dd:", len(days))) + " " + sb.String()
+	line += s.Location + " — "
+	for i, d := range s.Daily[:min(5, len(s.Daily))] {
+		day, sep := d.Weekday, " | "
+		if i == 0 {
+			day, sep = "Today", ""
+		}
+		arrow, _ := windFrom(d.WindDeg)
+		part := fmt.Sprintf("%s%s %s%s%s%s/%s%s%s %s wind %s%s", sep, ircBoldLabel(day), weatherIcon(d.Icon),
+			ircMaxTemp, degrees(d.MaxC, fahr), ircEnd, ircMinTemp, degrees(d.MinC, fahr), ircEnd,
+			chance(d.PoP, d.Icon, d.MaxC), arrow, windSpeed(d.WindKmh))
+		if i > 0 && len(line)+len(part) > budget {
+			return line
+		}
+		line += part
+	}
+	if units := " | " + unitSuffix(fahr) + ", km/h"; len(line)+len(units) <= budget {
+		line += units
+	}
+	return line
 }
 
-// weatherQuery is a parsed "!weather" argument string.
+// weatherQuery is a parsed "!weather" or "!forecast" argument string.
 type weatherQuery struct {
 	place    string
 	unit     string // "f", "c", or "" for the sender's saved unit
 	set, del bool
 }
 
-// weatherArgs splits "!weather" arguments into the place and the -f / -c / -set / -del flags,
+// weatherArgs splits "!weather" and "!forecast" arguments into the place and the -f / -c / -set / -del flags,
 // accepted before or after the place.
 func weatherArgs(args string) (q weatherQuery) {
 	var keep []string
@@ -292,16 +381,20 @@ func weatherArgs(args string) (q weatherQuery) {
 	return q
 }
 
-// handleWeatherArgs runs "!weather": -set / -del manage the sender's saved city and unit
-// (keyed by network and nick, like !tell), otherwise it shows the forecast, filling the
-// place and unit from what was saved.
-func (b *ircNetwork) handleWeatherArgs(target, sender, args string) {
+// handleWeatherArgs runs "!weather" and, with forecast set, "!forecast". Both share the sender's
+// saved city and unit (keyed by network and nick, like !tell): -set / -del manage them, otherwise
+// they fill in the place and unit that were not given.
+func (b *ircNetwork) handleWeatherArgs(target, sender, args string, forecast bool) {
 	q := weatherArgs(args)
 	reply := func(format string, a ...any) {
 		b.sendPrivmsg(target, b.sanitize(fmt.Sprintf("@%s: ", sender)+fmt.Sprintf(format, a...)))
 	}
 	usage := func() {
-		reply("Usage: %[1]sweather [-f|-c] <place> — save yours with %[1]sweather -set <city> (then just %[1]sweather)", b.pfx())
+		name := "weather"
+		if forecast {
+			name = "forecast"
+		}
+		reply("Usage: %[1]s%[2]s [-f|-c] <place> — save yours with %[1]sweather -set <city> (then just %[1]sw or %[1]sf)", b.pfx(), name)
 	}
 
 	var city string
@@ -351,9 +444,9 @@ func (b *ircNetwork) handleWeatherArgs(target, sender, args string) {
 			return
 		}
 		if shown == "" {
-			reply("Saved: %s", unitSuffix(fahr))
+			reply("Saved: %[1]s, used by %[2]sw and %[2]sf", unitSuffix(fahr), b.pfx())
 		} else {
-			reply("Saved: %s (%s)", shown, unitSuffix(fahr))
+			reply("Saved: %[1]s (%[2]s), used by %[3]sw and %[3]sf", shown, unitSuffix(fahr), b.pfx())
 		}
 	default:
 		place := q.place
@@ -364,6 +457,6 @@ func (b *ircNetwork) handleWeatherArgs(target, sender, args string) {
 			usage()
 			return
 		}
-		b.handleWeatherCommand(target, sender, place, fahr)
+		b.handleWeatherCommand(target, sender, place, fahr, forecast)
 	}
 }
