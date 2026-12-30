@@ -1123,6 +1123,15 @@ func (b *ircNetwork) handleCommand(target, message, sender, source string) {
 		return
 	}
 
+	// Handle !titles (top world headlines; the answer is shared and cached for 30 minutes)
+	if f := strings.Fields(message); len(f) > 0 && f[0] == b.pfx()+"titles" {
+		if b.rateLimited(target, sender) {
+			return
+		}
+		b.handleTitlesCommand(target, sender)
+		return
+	}
+
 	// Handle !news command
 	if strings.HasPrefix(message, b.pfx()+"news") {
 		parts := strings.Fields(message)
