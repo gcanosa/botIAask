@@ -872,7 +872,7 @@ func (b *ircNetwork) handleCommand(target, message, sender, source string) {
 		return
 	}
 
-	// Handle !time [city|country] (world clock, one city per IANA time zone; or one place's time)
+	// Handle !time [city|country|zone] (world clock, one city per IANA time zone; or the time in one place or zone)
 	if f := strings.Fields(message); len(f) > 0 && f[0] == b.pfx()+"time" {
 		if len(f) == 1 {
 			b.handleTimeCommand(target)

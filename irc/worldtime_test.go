@@ -75,3 +75,53 @@ func TestTimePlaceCommand(t *testing.T) {
 		t.Errorf("zone missing: %q", got[3])
 	}
 }
+
+func TestParseTimeZone(t *testing.T) {
+	jan := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
+	for q, want := range map[string]string{
+		"utc+6": "UTC+06:00", "GMT-3": "UTC-03:00", "utc +5:30": "UTC+05:30", "gmt-0330": "UTC-03:30",
+		"+530": "UTC+05:30", "-3": "UTC-03:00", "utc+14": "UTC+14:00", "utc-12": "UTC-12:00",
+		"utc": "UTC", "est": "EST", "Ist": "IST",
+		"europe/madrid": "Europe/Madrid", "america/new york": "America/New_York",
+		"America/Port-au-Prince": "America/Port-au-Prince",
+	} {
+		loc, err := parseTimeZone(q)
+		if err != nil || loc == nil || !strings.EqualFold(loc.String(), want) { // macOS opens zone files in any case
+			t.Errorf("%q = %v, %v; want %s", q, loc, err, want)
+			continue
+		}
+		if off := jan.In(loc).Format("UTC-07:00"); len(want) == len(off) && strings.HasPrefix(want, "UTC") && off != want {
+			t.Errorf("%q: offset %s, want %s", q, off, want)
+		}
+	}
+	for _, q := range []string{"utc+15", "utc-12:30", "gmt+5:75", "utc+", "+5.5", "utc+6x"} {
+		if loc, err := parseTimeZone(q); err == nil {
+			t.Errorf("%q = %v, want an error", q, loc)
+		}
+	}
+	for _, q := range []string{"barcelona", "Utca", "local", "a/b", "../etc/passwd", "10001", "New York"} {
+		if loc, err := parseTimeZone(q); loc != nil || err != nil {
+			t.Errorf("%q = %v, %v; want a place", q, loc, err)
+		}
+	}
+}
+
+// A zone is answered locally: no place lookup, and an offset is not printed twice.
+func TestTimeZoneCommand(t *testing.T) {
+	n, out := newCmdNetwork(t)
+	n.handleTimePlaceCommand("#c", "alice", "utc+6")
+	n.handleTimePlaceCommand("#c", "alice", "est")
+	n.handleTimePlaceCommand("#c", "alice", "utc+99")
+	got := out.all()
+	if len(got) != 3 {
+		t.Fatalf("got %d lines: %q", len(got), got)
+	}
+	for i, want := range []string{"\x02UTC+06:00\x02 · ", "\x02EST (UTC-05:00)\x02 · ", "@alice: Time: offsets go from"} {
+		if !strings.Contains(got[i], want) {
+			t.Errorf("line %d: %q missing %q", i, got[i], want)
+		}
+	}
+	if clock := time.Now().UTC().Add(6 * time.Hour).Format("Mon 2 Jan 15:"); !strings.Contains(got[0], clock) {
+		t.Errorf("%q missing %q", got[0], clock)
+	}
+}

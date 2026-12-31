@@ -47,7 +47,7 @@ var userLines = []line{
 	{cmd: "!news [limit]", desc: "Fetch recent RSS items (in channels with news enabled; limit 1–10)"},
 	{cmd: "!bookmark ...", desc: "ADD <URL> [nickname] | FIND <text>. Alias !bm"},
 	{cmd: "!uptime", desc: "Show bot and session uptime"},
-	{cmd: "!time [city|country]", desc: "Current time in major cities (one per time zone), or the local time and time zone of one city/country"},
+	{cmd: "!time [city|country|zone]", desc: "Current time in major cities (one per time zone), or in one city, country or time zone: utc+6, gmt-3, +5:30, est, Europe/Madrid"},
 	{cmd: "!spec", desc: "Show system prompt spec"},
 	{cmd: "!paste", desc: "Get a link to upload a text paste"},
 	{cmd: "!upload", desc: "Get a link to upload a file (max size in web settings)"},

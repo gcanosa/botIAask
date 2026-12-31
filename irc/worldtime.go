@@ -6,6 +6,8 @@ import (
 	"fmt"
 	"net/http"
 	"net/url"
+	"regexp"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -180,8 +182,70 @@ func resolveTimePlace(ctx context.Context, query string) (label, zone string, er
 	return label, zone, nil
 }
 
-// handleTimePlaceCommand answers !time <city|country> with the place's local time and zone.
+// zoneHours holds the common zone abbreviations as hours from UTC. They are literal: EST is UTC-5 in
+// July too. One with several meanings gets the best known: BST British, CST US Central, IST India.
+var zoneHours = map[string]float64{
+	"UTC": 0, "GMT": 0, "WET": 0, "BST": 1, "CET": 1, "CEST": 2, "EET": 2, "EEST": 3, "MSK": 3,
+	"HST": -10, "AKST": -9, "AKDT": -8, "PST": -8, "PDT": -7, "MST": -7, "MDT": -6, "CST": -6, "CDT": -5,
+	"EST": -5, "EDT": -4, "ART": -3, "BRT": -3,
+	"IST": 5.5, "SGT": 8, "HKT": 8, "AWST": 8, "JST": 9, "KST": 9, "ACST": 9.5, "AEST": 10, "AEDT": 11,
+	"NZST": 12, "NZDT": 13,
+}
+
+var (
+	// timeOffset matches anything that starts like an offset; the hours stay empty when the rest is wrong.
+	timeOffset = regexp.MustCompile(`^(?:UTC|GMT)?([+-])(?:(\d{1,2})(?::?([0-5]\d))?$)?`)
+	zoneWord   = regexp.MustCompile(`(^|[/_])[a-z]`)
+
+	errTimeOffset = errors.New("offsets go from UTC-12 to UTC+14, e.g. utc+6, gmt-3, utc+5:30")
+)
+
+// parseTimeZone reads an offset ("utc+6", "gmt -3", "+5:30"), an abbreviation ("est") or an IANA name
+// ("europe/madrid"). A nil location without an error means the query is something else: a place.
+func parseTimeZone(query string) (*time.Location, error) {
+	q := strings.ToUpper(strings.Join(strings.Fields(query), ""))
+	if h, ok := zoneHours[q]; ok {
+		return time.FixedZone(q, int(h*3600)), nil
+	}
+	if m := timeOffset.FindStringSubmatch(q); m != nil {
+		h, err := strconv.Atoi(m[2])
+		mins, _ := strconv.Atoi(m[3]) // absent = 0
+		off := h*60 + mins
+		if m[1] == "-" {
+			off = -off
+		}
+		if err != nil || off < -12*60 || off > 14*60 {
+			return nil, errTimeOffset
+		}
+		return time.FixedZone(fmt.Sprintf("UTC%s%02d:%02d", m[1], h, mins), off*60), nil
+	}
+	if strings.Contains(query, "/") {
+		// Zone names are case-sensitive. ponytail: an odd one in lower case (port-au-prince) goes on as a place.
+		name := strings.ReplaceAll(query, " ", "_")
+		for _, n := range []string{zoneWord.ReplaceAllStringFunc(strings.ToLower(name), strings.ToUpper), name} {
+			if loc, err := time.LoadLocation(n); err == nil {
+				return loc, nil
+			}
+		}
+	}
+	return nil, nil
+}
+
+// handleTimePlaceCommand answers !time <city|country|zone> with the local time and zone there.
 func (b *ircNetwork) handleTimePlaceCommand(target, sender, query string) {
+	if loc, err := parseTimeZone(query); err != nil {
+		b.sendPrivmsg(target, b.sanitize(fmt.Sprintf("@%s: Time: %v", sender, err)))
+		return
+	} else if loc != nil {
+		now := time.Now().In(loc)
+		label := loc.String()
+		if !strings.HasPrefix(label, "UTC") {
+			label += now.Format(" (UTC-07:00)")
+		}
+		b.sendPrivmsg(target, b.sanitize(fmt.Sprintf("\x0303,01[TIME]\x03 🕒 %s · %s%s%s%s",
+			ircBoldLabel(label), ircBold, ircYellow, now.Format("Mon 2 Jan 15:04:05 2006"), ircEnd+ircBold)))
+		return
+	}
 	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
 	defer cancel()
 	label, zone, err := resolveTimePlace(ctx, query)
