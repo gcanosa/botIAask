@@ -43,7 +43,7 @@ var userLines = []line{
 	{cmd: "!weather -del", desc: "Forget your saved city and unit"},
 	{cmd: "!movie <title>", desc: "Year, IMDb rating, short plot (OMDb; omdb.api_key or OMDB_API_KEY)"},
 	{cmd: "!flight <IATA> [date]", desc: "Flight status (AirLabs: sched, delay, O/D, progress; key in config; paid = high quota)"},
-	{cmd: "!titles", desc: "Top 5 world headlines right now, one per story (Google News, BBC as backup); refreshed when older than 30 minutes, shown at most every 5 minutes per channel"},
+	{cmd: "!titles", desc: "Top 5 world headlines right now, one per story, each with a short link (Google News, BBC as backup); refreshed when older than 30 minutes, shown at most every 5 minutes per channel"},
 	{cmd: "!news [limit]", desc: "Fetch recent RSS items (in channels with news enabled; limit 1–10)"},
 	{cmd: "!bookmark ...", desc: "ADD <URL> [nickname] | FIND <text>. Alias !bm"},
 	{cmd: "!uptime", desc: "Show bot and session uptime"},

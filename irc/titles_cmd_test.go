@@ -14,7 +14,7 @@ import (
 )
 
 const titlesTestFeed = `<rss><channel>
-<item><title>Russian Missiles Pound Kyiv Hours Before Truce - The New York Times</title><pubDate>%s</pubDate><source url="x">The New York Times</source></item>
+<item><title>Russian Missiles Pound Kyiv Hours Before Truce - The New York Times</title><link>https://example.org/kyiv</link><pubDate>%s</pubDate><source url="x">The New York Times</source></item>
 <item><title>Trump speaks with Putin before ceasefire in Ukraine - Politico</title><source url="x">Politico</source></item>
 <item><title>Cuba &amp; allies meet - Reuters</title><source url="x">Reuters</source></item>
 <item><title>Cuban president vows to resist - CNN</title><source url="x">CNN</source></item>
@@ -35,9 +35,10 @@ func titlesServer(t *testing.T) (hits *atomic.Int32, down *atomic.Bool) {
 		}
 		fmt.Fprintf(w, titlesTestFeed, time.Now().Add(-52*time.Minute).UTC().Format(http.TimeFormat))
 	}))
-	old := titlesFeeds
+	old, oldShorten := titlesFeeds, shortenTitle
 	titlesFeeds, titles = []string{srv.URL}, titlesBoard{}
-	t.Cleanup(func() { srv.Close(); titlesFeeds, titles = old, titlesBoard{} })
+	shortenTitle = func(link, _ string) string { return strings.Replace(link, "example.org", "s.test", 1) }
+	t.Cleanup(func() { srv.Close(); titlesFeeds, titles, shortenTitle = old, titlesBoard{}, oldShorten })
 	return hits, down
 }
 
@@ -63,7 +64,7 @@ func TestTitlesPickAndFormat(t *testing.T) {
 	if len(lines) != 6 || !strings.Contains(lines[0], "updated 12 min ago") {
 		t.Fatalf("lines %q", lines)
 	}
-	if !strings.HasSuffix(lines[1], "· The New York Times · 52m\x03") {
+	if !strings.Contains(lines[1], "· The New York Times · 52m\x03 \x0312") || !strings.HasSuffix(lines[1], " https://example.org/kyiv") {
 		t.Errorf("first headline: %q", lines[1])
 	}
 	if !strings.Contains(lines[2], "ñandú… ") || len([]rune(lines[2])) > 150 {
@@ -80,7 +81,8 @@ func TestTitlesCacheAndCooldown(t *testing.T) {
 		return out.all()[before:]
 	}
 
-	if got := say("#chan", "ana"); len(got) != 6 || !strings.HasPrefix(got[0], "PRIVMSG #chan ") {
+	if got := say("#chan", "ana"); len(got) != 6 || !strings.HasPrefix(got[0], "PRIVMSG #chan ") ||
+		!strings.HasSuffix(got[1], "🔗\x1f\x03 https://s.test/kyiv") || strings.Contains(got[2], "🔗") {
 		t.Fatalf("first use: %q", got)
 	}
 	if got := say("#Chan", "bob"); len(got) != 1 || !strings.HasPrefix(got[0], "NOTICE bob ") || !strings.Contains(got[0], "/msg bot !titles") {

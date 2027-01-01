@@ -33,6 +33,7 @@ var titlesFeeds = []string{
 
 type headline struct {
 	title, source string
+	link          string    // the feed's link; addLinks turns it into a short one, or ""
 	at            time.Time // zero when the feed gives no usable date
 }
 
@@ -49,7 +50,8 @@ type titlesBoard struct {
 var titles titlesBoard
 
 // get returns the list and when it was fetched. If no feed answers, the old list (or none) stays.
-func (t *titlesBoard) get() ([]headline, time.Time) {
+// shortener is the preferred service for the links of a new list.
+func (t *titlesBoard) get(shortener string) ([]headline, time.Time) {
 	t.mu.Lock()
 	defer t.mu.Unlock()
 	if time.Since(t.fetched) < titlesTTL || time.Since(t.tried) < titlesRetry {
@@ -62,6 +64,7 @@ func (t *titlesBoard) get() ([]headline, time.Time) {
 			log.Printf("[TITLES] %s: %v", feed, err)
 			continue
 		}
+		addLinks(list, shortener)
 		t.list, t.fetched = list, time.Now()
 		break
 	}
@@ -102,6 +105,7 @@ func fetchTitles(feed string) ([]headline, error) {
 	var doc struct {
 		Items []struct {
 			Title  string `xml:"title"`
+			Link   string `xml:"link"`
 			Source string `xml:"source"` // Google only: the outlet, also at the end of the title
 			Date   string `xml:"pubDate"`
 		} `xml:"channel>item"`
@@ -111,7 +115,7 @@ func fetchTitles(feed string) ([]headline, error) {
 	}
 	var all []headline
 	for _, it := range doc.Items {
-		h := headline{title: oneLine(it.Title), source: oneLine(it.Source)}
+		h := headline{title: oneLine(it.Title), source: oneLine(it.Source), link: strings.TrimSpace(it.Link)}
 		if h.source == "" {
 			h.source = "BBC News"
 		}
@@ -239,7 +243,11 @@ func formatTitles(list []headline, fetched, now time.Time) []string {
 		if !h.at.IsZero() {
 			tail += " · " + humanizeDuration(now.Sub(h.at))
 		}
-		lines = append(lines, fmt.Sprintf("%s %d %s %s%s\x03", ircYellow, i+1, ircEnd, title, tail))
+		tail += "\x03"
+		if h.link != "" {
+			tail += " \x0312\x1f🔗\x1f\x03 " + h.link
+		}
+		lines = append(lines, fmt.Sprintf("%s %d %s %s%s", ircYellow, i+1, ircEnd, title, tail))
 	}
 	return lines
 }
@@ -247,7 +255,7 @@ func formatTitles(list []headline, fetched, now time.Time) []string {
 // handleTitlesCommand prints the top world headlines (!titles), at most once per titlesCooldown in
 // a channel; whoever asks again sooner gets a private notice instead.
 func (b *ircNetwork) handleTitlesCommand(target, sender string) {
-	list, fetched := titles.get()
+	list, fetched := titles.get(b.getCfg().RSS.URLShortener)
 	if len(list) == 0 {
 		b.sendPrivmsg(target, b.sanitize(fmt.Sprintf("@%s: titles: news unavailable right now, try again in a few minutes", sender)))
 		return
